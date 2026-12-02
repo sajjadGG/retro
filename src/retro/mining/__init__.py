@@ -7,10 +7,6 @@ that `cli.py` depends on (`mine_file`, `write_mining_artifacts`,
 Methods are registered via `@register_method` in `methods/<name>.py` and
 filters via `@register_filter` in `filters/<name>.py`. Both kinds of plugins
 self-register on import.
-
-See:
-  - specs/rollout_mining_methods.md
-  - specs/full_rollout_capture_feature_spec.md  (Mining Layer)
 """
 from .base import (  # noqa: F401
     FILTER_REGISTRY,

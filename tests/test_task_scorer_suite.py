@@ -1,7 +1,10 @@
 """Release gates, grouped splits, immutable snapshots and evaluation cohorts."""
 from __future__ import annotations
 
+import atexit
 import json
+import shutil
+import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,8 +59,16 @@ class PublishedFixture:
         return GhostlabCli(self.binary, env={"FAKE_GHOSTLAB_PLAN": str(self.plan_path)})
 
 
-def make_published_fixture(tmp_path: Path) -> PublishedFixture:
-    layout, _repo, shas = _git_backed_rollout(tmp_path)
+_PUBLISHED_TEMPLATE: tuple[Path, str, dict[str, str], Path] | None = None
+
+
+def _published_template() -> tuple[Path, str, dict[str, str], Path]:
+    global _PUBLISHED_TEMPLATE
+    if _PUBLISHED_TEMPLATE is not None and _PUBLISHED_TEMPLATE[0].exists():
+        return _PUBLISHED_TEMPLATE
+    root = Path(tempfile.mkdtemp(prefix="retro-test-published-"))
+    atexit.register(shutil.rmtree, root, True)
+    layout, _repo, shas = _git_backed_rollout(root)
     environment = ProjectEnvironment.from_dict(project_environment(shas["base_sha"]))
     select_taskset(
         layout=layout, name="pilot", sessions=[("codex", "019abc")], branch="main",
@@ -65,14 +76,14 @@ def make_published_fixture(tmp_path: Path) -> PublishedFixture:
     )
     bundle_taskset(layout=layout, name="pilot")
     task_id = compute_task_id(SOURCE_ID, shas["base_tree"], "replay", TASK_PROMPT)
-    outputs = tmp_path / "outputs"
+    outputs = root / "outputs"
     definer = make_definer_outputs(outputs / "definer", SOURCE_ID)
     builder = make_builder_outputs(outputs / "builder", task_id)
     auditor = make_audit_outputs(outputs / "auditor")
     solved = make_candidate_overlay(outputs / "solved", solved=True)
     unsolved = make_candidate_overlay(outputs / "unsolved", solved=False)
-    binary = write_fake_ghostlab(tmp_path / "bin")
-    plan_path = tmp_path / "plan.json"
+    binary = write_fake_ghostlab(root / "bin")
+    plan_path = root / "plan.json"
     write_plan(
         plan_path,
         {
@@ -85,19 +96,39 @@ def make_published_fixture(tmp_path: Path) -> PublishedFixture:
             }
         },
     )
-    agents = tmp_path / "agents"
+    agents = root / "agents"
     definer_agent = make_agent_config(agents / "definer.json", "retro-task-definer-v1", "m-definer")
     builder_agent = make_agent_config(agents / "builder.json", "retro-scorer-builder-v1", "m-builder")
     auditor_agent = make_agent_config(agents / "auditor.json", "retro-scorer-auditor-v1", "m-auditor")
-    good = make_agent_config(agents / "good.json", "candidate-good", "m-candidate")
-    bad = make_agent_config(agents / "bad.json", "candidate-bad", "m-candidate")
+    make_agent_config(agents / "good.json", "candidate-good", "m-candidate")
+    make_agent_config(agents / "bad.json", "candidate-bad", "m-candidate")
     built = build_taskset(
         layout, "pilot", binary, definer_agent, builder_agent, auditor_agent,
         repeatability_runs=2, ghostlab_env={"FAKE_GHOSTLAB_PLAN": str(plan_path)},
     )
     assert built.published_task_ids == (task_id,)
+    _PUBLISHED_TEMPLATE = (root, task_id, shas, binary)
+    return _PUBLISHED_TEMPLATE
+
+
+def make_published_fixture(tmp_path: Path) -> PublishedFixture:
+    template_root, task_id, shas, binary = _published_template()
+    archive_dir = tmp_path / "archive"
+    agents_dir = tmp_path / "agents"
+    plan_path = tmp_path / "plan.json"
+    shutil.copytree(template_root / "archive", archive_dir)
+    shutil.copytree(template_root / "agents", agents_dir)
+    shutil.copy2(template_root / "plan.json", plan_path)
+    layout = Layout(archive_dir)
     return PublishedFixture(
-        layout, TasksetPaths.from_layout(layout, "pilot"), task_id, shas, binary, plan_path, good, bad
+        layout,
+        TasksetPaths.from_layout(layout, "pilot"),
+        task_id,
+        dict(shas),
+        binary,
+        plan_path,
+        agents_dir / "good.json",
+        agents_dir / "bad.json",
     )
 
 

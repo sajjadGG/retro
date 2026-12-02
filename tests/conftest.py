@@ -16,11 +16,16 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture(autouse=True)
 def isolated_retro_user_data(monkeypatch, tmp_path: Path):
     data_dir = tmp_path / "retro-user-data"
+    hosts_dir = tmp_path / "isolated-hosts"
     monkeypatch.setenv("RETRO_DATA_DIR", str(data_dir))
     monkeypatch.setenv("RETRO_CONFIG_PATH", str(data_dir / "config.json"))
     monkeypatch.setenv("RETRO_LOG_DIR", str(data_dir / "logs"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(hosts_dir / "claude"))
+    monkeypatch.setenv("CODEX_HOME", str(hosts_dir / "codex"))
+    monkeypatch.setenv("COPILOT_HOME", str(hosts_dir / "copilot"))
+    monkeypatch.setenv("COPILOT_SESSION_STATE_DIRS", str(hosts_dir / "copilot-state"))
+    monkeypatch.setenv("VSCODE_COPILOT_USER_DIRS", str(hosts_dir / "vscode"))
     monkeypatch.delenv("RETRO_ROOT", raising=False)
-    monkeypatch.delenv("RETRO_ARTIFACT_ROOT", raising=False)
     monkeypatch.delenv("RETRO_DASHBOARD_DIR", raising=False)
 
 

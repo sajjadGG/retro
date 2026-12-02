@@ -187,5 +187,5 @@ def test_cli_lists_methods_and_traces(layout: Layout):
     rows = [json.loads(line) for line in traces.output.splitlines()]
     assert [row["key"] for row in rows] == ["codex/a", "codex/b"]
 
-    alias = runner.invoke(app, ["benchmark", "traces", "--root", str(layout.root), "--sample", "1"])
-    assert alias.exit_code == 0, alias.output
+    removed_alias = runner.invoke(app, ["benchmark", "traces", "--root", str(layout.root)])
+    assert removed_alias.exit_code != 0

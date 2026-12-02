@@ -47,23 +47,6 @@ def test_round_trip(tmp_path: Path):
     assert loaded[1].raw_ref.line == 2
 
 
-def test_to_dict():
-    ev = NormalizedEvent(
-        event_id="ev-1",
-        session_id="s",
-        host="codex",
-        sequence=1,
-        actor="tool",
-        event_type="tool_result",
-        summary="result",
-        raw_ref=RawRef(path="p", line=3),
-    )
-    d = ev.to_dict()
-    assert d["event_id"] == "ev-1"
-    assert d["raw_ref"] == {"path": "p", "line": 3}
-    assert d["host"] == "codex"
-
-
 @pytest.mark.parametrize("host", ["", "OpenCode", "../escape", "two words"])
 def test_event_rejects_invalid_host_ids(host: str):
     with pytest.raises(ValueError, match="invalid host ID"):

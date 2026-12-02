@@ -1,4 +1,4 @@
-"""Rollout-to-task-and-scorer pipeline (specs/learning/rollout_task_scorer_pipeline_spec.md).
+"""Rollout-to-task-and-scorer pipeline.
 
 The deterministic Retro foundation lives here: versioned contracts, Git-state
 provenance, source selection, immutable source bundles, the bounded

@@ -9,7 +9,7 @@ retro dashboard build     # build and publish
 retro dashboard view      # terminal view
 ```
 
-See `docs/dashboard.md` for usage and `specs/rollout_dashboard_spec.md` for the design.
+See `docs/dashboard.md` for usage.
 
 ## pricing/
 

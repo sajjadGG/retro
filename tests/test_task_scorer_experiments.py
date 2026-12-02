@@ -712,3 +712,73 @@ def test_empty_split_missing_assets_and_invalid_seeds_cannot_be_planned(
     with pytest.raises(ExperimentError, match="missing"):
         plan(frozen, agents=[AgentSpec.from_path(published.good_agent)])
     assert not (published.layout.root / "experiments").exists()
+
+
+def test_cli_plan_run_inspect_and_cleanup_are_distinct(
+    frozen: tuple[PublishedFixture, CuratedSuite], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from retro.cli import app
+
+    published, suite = frozen
+    monkeypatch.setenv("FAKE_GHOSTLAB_PLAN", str(published.plan_path))
+    runner = CliRunner()
+    root = ["--root", str(published.layout.root)]
+    planned = runner.invoke(
+        app,
+        [
+            "experiment",
+            "create",
+            "--id",
+            "cli-comparison",
+            "--title",
+            "Behavior comparison",
+            "--dataset",
+            f"pilot/{suite.suite_id}/test",
+            "--agent",
+            str(published.good_agent),
+            "--agent",
+            str(published.bad_agent),
+            "--seeds",
+            "0,1",
+            "--json",
+            *root,
+        ],
+    )
+    assert planned.exit_code == 0, planned.output
+    planned_job = json.loads(planned.output)
+    assert planned_job["status"] == "planned"
+    assert planned_job["requested_attempts"] == 4
+    assert all(run["completed_attempts"] == 0 for run in planned_job["runs"])
+    assert "config_path" not in planned.output
+    executed = runner.invoke(
+        app,
+        [
+            "experiment",
+            "run",
+            "cli-comparison",
+            "--ghostlab-bin",
+            str(published.binary),
+            "--json",
+            *root,
+        ],
+    )
+    assert executed.exit_code == 0, executed.output
+    complete = json.loads(executed.output)
+    assert complete["status"] == "completed"
+    assert sum(run["scored_attempts"] for run in complete["runs"]) == 4
+    shown = runner.invoke(app, ["experiment", "show", "cli-comparison", "--json", *root])
+    assert shown.exit_code == 0 and json.loads(shown.output)["setup_sha256"] == planned_job["setup_sha256"]
+    listed = runner.invoke(app, ["experiment", "list", "--json", *root])
+    assert listed.exit_code == 0 and json.loads(listed.output)[0]["experiment_id"] == "cli-comparison"
+    cleaned = runner.invoke(
+        app, ["experiment", "cleanup", "cli-comparison", "--prune-artifacts", "--json", *root]
+    )
+    assert cleaned.exit_code == 0, cleaned.output
+    assert json.loads(cleaned.output)["cleanup"]["artifacts_pruned"] is True
+    for run in complete["runs"]:
+        for seed in (0, 1):
+            directory = published.paths.attempt_dir(run["eval_id"], published.task_id, run["agent_id"], seed)
+            assert (directory / "score-report.json").exists()
+            assert not (directory / "workspace").exists()

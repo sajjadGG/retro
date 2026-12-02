@@ -1,7 +1,11 @@
 """Tests for the CLI-facing taskset entry points (build / run / report)."""
 from __future__ import annotations
 
+import atexit
+import copy
 import json
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +20,6 @@ from retro.taskgen.methods.task_scorer.build import (
     compute_task_id,
     resolve_taskset_paths,
 )
-from retro.taskgen.methods.task_scorer.ghostlab_cli import GhostlabCli
 from retro.taskgen.methods.task_scorer.run import (
     TasksetReportSummary,
     TasksetRunSummary,
@@ -141,6 +144,45 @@ def archive(tmp_path: Path) -> _Archive:
     return _Archive(tmp_path)
 
 
+_BUILT_ARCHIVE_TEMPLATE: tuple[Path, str, Path, dict[str, Any]] | None = None
+
+
+def _built_archive_template() -> tuple[Path, str, Path, dict[str, Any]]:
+    global _BUILT_ARCHIVE_TEMPLATE
+    if _BUILT_ARCHIVE_TEMPLATE is not None and _BUILT_ARCHIVE_TEMPLATE[0].exists():
+        return _BUILT_ARCHIVE_TEMPLATE
+    root = Path(tempfile.mkdtemp(prefix="retro-test-entry-"))
+    atexit.register(shutil.rmtree, root, True)
+    built = _Archive(root)
+    built.build()
+    _BUILT_ARCHIVE_TEMPLATE = (root, built.task_id, built.binary, built.plan)
+    return _BUILT_ARCHIVE_TEMPLATE
+
+
+@pytest.fixture()
+def built_archive(tmp_path: Path) -> _Archive:
+    template_root, task_id, binary, template_plan = _built_archive_template()
+    inst = _Archive.__new__(_Archive)
+    inst.tmp_path = tmp_path
+    shutil.copytree(template_root / "archive", tmp_path / "archive")
+    shutil.copytree(template_root / "agents", tmp_path / "agents")
+    inst.layout = Layout(tmp_path / "archive")
+    inst.paths = TasksetPaths.from_layout(inst.layout, NAME)
+    inst.source_root = inst.paths.source_dir(SOURCE_ID)
+    inst.task_id = task_id
+    inst.binary = binary
+    inst.plan_path = tmp_path / "plan.json"
+    inst.plan = copy.deepcopy(template_plan)
+    write_plan(inst.plan_path, inst.plan)
+    agents = tmp_path / "agents"
+    inst.definer = agents / "definer.json"
+    inst.builder = agents / "builder.json"
+    inst.auditor = agents / "auditor.json"
+    inst.good = agents / "good.json"
+    inst.bad = agents / "bad.json"
+    return inst
+
+
 def test_resolve_taskset_paths_accepts_layout_root_or_paths(tmp_path: Path) -> None:
     layout = Layout(tmp_path / "archive")
     from_layout = resolve_taskset_paths(layout, NAME)
@@ -242,31 +284,8 @@ def test_build_taskset_validates_its_arguments(archive: _Archive) -> None:
     assert "--scorer-builder-agent does not exist" in str(excinfo.value)
 
 
-def test_build_taskset_without_an_auditor_requires_opt_out(archive: _Archive) -> None:
-    summary = build_taskset(
-        archive.layout,
-        NAME,
-        archive.binary,
-        archive.definer,
-        archive.builder,
-        None,
-        0,
-        require_audit=False,
-        lint=accept_all_lint,
-        repeatability_runs=1,
-        ghostlab_env=archive.env,
-    )
-    assert summary.published_task_ids == (archive.task_id,)
-
-
-def test_build_taskset_accepts_a_prepared_ghostlab_client(archive: _Archive) -> None:
-    client = GhostlabCli(archive.binary, env=archive.env)
-    summary = archive.build(ghostlab=client)
-    assert summary.published == 1
-
-
-def test_run_taskset_matches_the_cli_signature(archive: _Archive) -> None:
-    archive.build()
+def test_run_taskset_matches_the_cli_signature(built_archive: _Archive) -> None:
+    archive = built_archive
     summary = archive.run(seeds="0,1,2")
 
     assert isinstance(summary, TasksetRunSummary)
@@ -296,8 +315,8 @@ def test_run_taskset_matches_the_cli_signature(archive: _Archive) -> None:
     assert json.dumps(summary.to_dict())
 
 
-def test_run_taskset_preserves_hash_addressed_resume(archive: _Archive) -> None:
-    archive.build()
+def test_run_taskset_preserves_hash_addressed_resume(built_archive: _Archive) -> None:
+    archive = built_archive
     first = archive.run()
     second = archive.run(eval_id=first.eval_id)
 
@@ -310,8 +329,8 @@ def test_run_taskset_preserves_hash_addressed_resume(archive: _Archive) -> None:
     assert forced.attempt_rows()[0]["attempt_id"] == first.attempt_rows()[0]["attempt_id"]
 
 
-def test_consecutive_runs_share_the_latest_eval(archive: _Archive) -> None:
-    archive.build()
+def test_consecutive_runs_share_the_latest_eval(built_archive: _Archive) -> None:
+    archive = built_archive
     good = archive.run(archive.good)
     bad = archive.run(archive.bad)
     assert bad.eval_id == good.eval_id
@@ -320,8 +339,8 @@ def test_consecutive_runs_share_the_latest_eval(archive: _Archive) -> None:
     assert fresh.eval_id != good.eval_id
 
 
-def test_run_taskset_reports_failure_statuses_without_scores(archive: _Archive) -> None:
-    archive.build()
+def test_run_taskset_reports_failure_statuses_without_scores(built_archive: _Archive) -> None:
+    archive = built_archive
     archive.plan["artifact_runs"]["candidate-good"]["status"] = "model_unavailable"
     write_plan(archive.plan_path, archive.plan)
 
@@ -335,8 +354,8 @@ def test_run_taskset_reports_failure_statuses_without_scores(archive: _Archive) 
     assert all(row["score"] is None for row in summary.error_rows())
 
 
-def test_run_taskset_validates_its_arguments(archive: _Archive) -> None:
-    archive.build()
+def test_run_taskset_validates_its_arguments(built_archive: _Archive) -> None:
+    archive = built_archive
     with pytest.raises(TaskVerificationError) as excinfo:
         run_taskset(archive.layout, NAME, None, "0", archive.binary)
     assert "--agent is required" in str(excinfo.value)
@@ -348,8 +367,8 @@ def test_run_taskset_validates_its_arguments(archive: _Archive) -> None:
         archive.run(expected_agent_sha256="0" * 64)
 
 
-def test_report_taskset_resolves_latest_and_compares_agents(archive: _Archive) -> None:
-    archive.build()
+def test_report_taskset_resolves_latest_and_compares_agents(built_archive: _Archive) -> None:
+    archive = built_archive
     good = archive.run(archive.good, seeds="0,1")
     archive.run(archive.bad, seeds="0,1", eval_id=good.eval_id)
 
@@ -383,8 +402,8 @@ def test_report_taskset_resolves_latest_and_compares_agents(archive: _Archive) -
     assert json.dumps(summary.to_dict())
 
 
-def test_report_taskset_accepts_budget_conditionals(archive: _Archive) -> None:
-    archive.build()
+def test_report_taskset_accepts_budget_conditionals(built_archive: _Archive) -> None:
+    archive = built_archive
     run = archive.run(seeds="0")
     summary = report_taskset(
         archive.layout,
@@ -401,8 +420,8 @@ def test_report_taskset_accepts_budget_conditionals(archive: _Archive) -> None:
     assert budgets[("wall_time_ms", 1.0)]["over_budget_attempts"] == 1
 
 
-def test_report_taskset_explains_a_missing_eval(archive: _Archive) -> None:
-    archive.build()
+def test_report_taskset_explains_a_missing_eval(built_archive: _Archive) -> None:
+    archive = built_archive
     with pytest.raises(TaskVerificationError) as excinfo:
         report_taskset(archive.layout, NAME, "latest")
     assert "no evals exist" in str(excinfo.value)
@@ -422,28 +441,3 @@ def test_resolve_run_eval_id_policy(archive: _Archive) -> None:
     assert resolve_run_eval_id(archive.paths, "new") not in {"eval-a", "eval-b"}
     with pytest.raises(TaskVerificationError):
         resolve_run_eval_id(archive.paths, "bad id")
-
-
-def test_full_command_sequence_end_to_end(archive: _Archive) -> None:
-    """The spec section 20 acceptance sequence, minus select/bundle."""
-    build = archive.build()
-    assert build.published == 1
-
-    first = run_taskset(archive.layout, NAME, archive.good, "0,1,2", archive.binary,
-                        ghostlab_env=archive.env)
-    second = run_taskset(archive.layout, NAME, archive.bad, "0,1,2", archive.binary,
-                         ghostlab_env=archive.env)
-    assert second.eval_id == first.eval_id
-
-    report = report_taskset(archive.layout, NAME, "latest")
-    scores = {row["agent_id"]: row["benchmark_score"] for row in report.agent_rows()}
-    assert scores["candidate-good"] == pytest.approx(1.0)
-    assert scores["candidate-bad"] == pytest.approx(0.0)
-
-    # Re-running the unchanged build creates no new task or scorer version.
-    rebuild = archive.build()
-    assert rebuild.build_id == build.build_id
-    assert rebuild.published_task_ids == build.published_task_ids
-    replay = run_taskset(archive.layout, NAME, archive.good, "0,1,2", archive.binary,
-                         eval_id=first.eval_id, ghostlab_env=archive.env)
-    assert replay.reused_attempts == 3

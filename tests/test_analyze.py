@@ -124,3 +124,40 @@ def test_session_tips_are_evidence_backed(tmp_path):
     )
     tips = session_tips(profile)
     assert any("validation" in tip for tip in tips)
+
+
+def test_analyze_cli_skips_excluded_catalog_sessions(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    import retro.cli as cli
+    import retro.signals as signals
+    from retro.catalog import Catalog, SessionRecord
+    from retro.cli import app
+
+    ordinary = SessionRecord.from_dict(
+        {"key": "codex/user", "host": "codex", "session_id": "user", "excluded": False}
+    )
+    experimental = SessionRecord.from_dict(
+        {
+            "key": "codex/job",
+            "host": "codex",
+            "session_id": "job",
+            "excluded": True,
+            "tags": ["experiment", "ignore"],
+        }
+    )
+    catalog = Catalog({ordinary.key: ordinary, experimental.key: experimental})
+    monkeypatch.setattr(cli, "update_catalog", lambda _layout: None)
+    monkeypatch.setattr(cli, "load_catalog", lambda _layout: catalog)
+    selected = []
+
+    def analyze(_layout, source):
+        selected.extend(record.key for record in source.included())
+        return {}
+
+    monkeypatch.setattr(signals, "analyze_sessions", analyze)
+    monkeypatch.setattr(signals, "render_console_report", lambda _stats: None)
+    monkeypatch.setattr(signals, "generate_report", lambda _stats, _path: None)
+    result = CliRunner().invoke(app, ["analyze", "--root", str(tmp_path / "archive")])
+    assert result.exit_code == 0, result.output
+    assert selected == ["codex/user"]

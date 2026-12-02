@@ -14,8 +14,6 @@ The layer is three pieces:
 * `store.py` keeps `signals/definitions.json` and `signals/sessions.jsonl` in
   sync incrementally, keyed on the catalog fingerprint and the signal-set
   digest.
-
-See `specs/rollout_signals_spec.md`.
 """
 
 from . import definitions as _definitions  # noqa: F401  (registers the catalogue)

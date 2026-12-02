@@ -410,3 +410,76 @@ def test_bundle_taskset_refuses_to_drop_a_required_environment(archive: Layout, 
         (report.outcomes[0].path / "selection.json").read_text(encoding="utf-8")
     )
     assert record["environment_validated"] is False
+
+
+def test_cli_curates_exports_resets_and_grades_a_real_candidate(tmp_path: Path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from retro.cli import app
+    from retro.taskgen.methods.task_scorer.suite import CurationPolicy
+    from tests.task_scorer_harness import PRESERVING_FEATURE
+    from tests.test_task_scorer_suite import make_published_fixture
+
+    published = make_published_fixture(tmp_path)
+    runner = CliRunner()
+    policy = tmp_path / "policy.json"
+    policy.write_text(
+        json.dumps(CurationPolicy(split_ratios={"train": 1, "validation": 0, "test": 0}).to_dict())
+    )
+    base = ["taskgen", "taskset"]
+    scope = ["--name", "pilot", "--root", str(published.layout.root), "--suite", "training-v1"]
+    result = runner.invoke(app, base + ["curate", "--policy", str(policy)] + scope)
+    assert result.exit_code == 0, result.output
+    assert "Frozen suite" in result.output
+    result = runner.invoke(app, base + ["export", "--out", str(tmp_path / "export")] + scope)
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "export" / "episodes.jsonl").is_file()
+    episode = tmp_path / "episode"
+    result = runner.invoke(
+        app, base + ["reset", "--task-id", published.task_id, "--out", str(episode)] + scope
+    )
+    assert result.exit_code == 0, result.output
+    (episode / "workspace" / "src" / "feature.py").write_text(PRESERVING_FEATURE)
+    monkeypatch.setenv("FAKE_GHOSTLAB_PLAN", str(published.plan_path))
+    reward_dir = tmp_path / "reward"
+    result = runner.invoke(
+        app,
+        base + [
+            "reward", "--task-id", published.task_id, "--candidate", str(episode / "workspace"),
+            "--out", str(reward_dir), "--ghostlab-bin", str(published.binary),
+        ] + scope,
+    )
+    assert result.exit_code == 0, result.output
+    reward = json.loads((reward_dir / "episode-reward.json").read_text())
+    assert reward["status"] == "scored"
+    assert reward["reward"] == pytest.approx(1)
+
+
+def test_cli_reward_reports_missing_runner_without_a_fake_zero(tmp_path: Path):
+    from typer.testing import CliRunner
+
+    from retro.cli import app
+    from retro.taskgen.methods.task_scorer.suite import curate_taskset
+    from tests.test_task_scorer_suite import make_published_fixture
+
+    published = make_published_fixture(tmp_path)
+    runner = CliRunner()
+    suite = curate_taskset(published.layout, "pilot")
+    episode = tmp_path / "episode"
+    scope = [
+        "--name", "pilot", "--root", str(published.layout.root),
+        "--suite", suite.suite_id, "--split", "test", "--task-id", published.task_id,
+    ]
+    reset = runner.invoke(app, ["taskgen", "taskset", "reset", "--out", str(episode)] + scope)
+    assert reset.exit_code == 0, reset.output
+    out = tmp_path / "reward"
+    result = runner.invoke(
+        app,
+        ["taskgen", "taskset", "reward", "--out", str(out),
+         "--candidate", str(episode / "workspace"), "--ghostlab-bin", str(tmp_path / "no-runner")]
+        + scope,
+    )
+    assert result.exit_code == 1
+    saved = json.loads((out / "episode-reward.json").read_text())
+    assert saved["status"] == "harness_error"
+    assert saved["reward"] is None

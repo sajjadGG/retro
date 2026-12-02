@@ -1,8 +1,12 @@
 """Tests for candidate-agent evaluation of published benchmark tasks."""
 from __future__ import annotations
 
+import atexit
+import copy
 import json
+import shutil
 import tarfile
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -104,57 +108,78 @@ def test_explicit_runtime_model_label_takes_precedence_over_process_argv(tmp_pat
     assert AgentSpec.from_path(path).runtime_labels()["model"] == "explicit-model"
 
 
+_RUN_TEMPLATE: tuple[Path, str, Path, Path, Path, dict[str, Any]] | None = None
+
+
+def _run_template() -> tuple[Path, str, Path, Path, Path, dict[str, Any]]:
+    global _RUN_TEMPLATE
+    if _RUN_TEMPLATE is not None and _RUN_TEMPLATE[0].exists():
+        return _RUN_TEMPLATE
+    root = Path(tempfile.mkdtemp(prefix="retro-test-run-"))
+    atexit.register(shutil.rmtree, root, True)
+    paths = TasksetPaths(root=root / "bench" / "pilot" / "task-scorer", name="pilot")
+    make_source_bundle(paths.sources_dir(), SOURCE_ID)
+    task_id = compute_task_id(SOURCE_ID, BASE_TREE, "replay", TASK_PROMPT)
+    definer_out = make_definer_outputs(root / "out" / "definer", SOURCE_ID)
+    builder_out = make_builder_outputs(root / "out" / "builder", task_id)
+    audit_out = make_audit_outputs(root / "out" / "auditor")
+    solved = make_candidate_overlay(root / "out" / "candidate-solved", solved=True)
+    unsolved = make_candidate_overlay(root / "out" / "candidate-unsolved", solved=False)
+    binary = write_fake_ghostlab(root / "bin")
+    plan_path = root / "plan.json"
+    plan: dict[str, Any] = {
+        "artifact_runs": {
+            "retro-task-definer-v1": {"outputs": str(definer_out)},
+            "retro-scorer-builder-v1": {"outputs": str(builder_out)},
+            "retro-scorer-auditor-v1": {"outputs": str(audit_out)},
+            "candidate-good": {"workspace_overlay": str(solved)},
+            "candidate-bad": {"workspace_overlay": str(unsolved)},
+        }
+    }
+    write_plan(plan_path, plan)
+    agents = root / "agents"
+    definer = make_agent_config(agents / "definer.json", "retro-task-definer-v1", "m-definer")
+    builder = make_agent_config(agents / "builder.json", "retro-scorer-builder-v1", "m-builder")
+    auditor = make_agent_config(agents / "auditor.json", "retro-scorer-auditor-v1", "m-auditor")
+    make_agent_config(agents / "candidate-good.json", "candidate-good", "m-candidate")
+    make_agent_config(agents / "candidate-bad.json", "candidate-bad", "m-candidate")
+    build_sources(
+        paths,
+        BuildConfig(
+            name="pilot",
+            ghostlab=GhostlabCli(binary, env={"FAKE_GHOSTLAB_PLAN": str(plan_path)}),
+            task_definer_agent=definer,
+            scorer_builder_agent=builder,
+            scorer_auditor_agent=auditor,
+            lint=accept_all_lint,
+            repeatability_runs=1,
+        ),
+        [SOURCE_ID],
+    )
+    _RUN_TEMPLATE = (root, task_id, solved, unsolved, binary, plan)
+    return _RUN_TEMPLATE
+
+
 class _Published:
     """A published task set plus a candidate agent, all backed by the fake ghostlab."""
 
     def __init__(self, tmp_path: Path) -> None:
+        template_root, task_id, solved, unsolved, binary, template_plan = _run_template()
         self.tmp_path = tmp_path
+        shutil.copytree(template_root / "bench", tmp_path / "bench")
+        shutil.copytree(template_root / "agents", tmp_path / "agents")
         self.paths = TasksetPaths(root=tmp_path / "bench" / "pilot" / "task-scorer", name="pilot")
-        self.source_root = make_source_bundle(self.paths.sources_dir(), SOURCE_ID)
-        self.task_id = compute_task_id(SOURCE_ID, BASE_TREE, "replay", TASK_PROMPT)
-        definer_out = make_definer_outputs(tmp_path / "out" / "definer", SOURCE_ID)
-        builder_out = make_builder_outputs(tmp_path / "out" / "builder", self.task_id)
-        audit_out = make_audit_outputs(tmp_path / "out" / "auditor")
-        self.solved = make_candidate_overlay(tmp_path / "out" / "candidate-solved", solved=True)
-        self.unsolved = make_candidate_overlay(tmp_path / "out" / "candidate-unsolved", solved=False)
-
-        self.binary = write_fake_ghostlab(tmp_path / "bin")
+        self.source_root = self.paths.source_dir(SOURCE_ID)
+        self.task_id = task_id
+        self.solved = solved
+        self.unsolved = unsolved
+        self.binary = binary
         self.plan_path = tmp_path / "plan.json"
-        self.plan: dict[str, Any] = {
-            "artifact_runs": {
-                "retro-task-definer-v1": {"outputs": str(definer_out)},
-                "retro-scorer-builder-v1": {"outputs": str(builder_out)},
-                "retro-scorer-auditor-v1": {"outputs": str(audit_out)},
-                "candidate-good": {"workspace_overlay": str(self.solved)},
-                "candidate-bad": {"workspace_overlay": str(self.unsolved)},
-            }
-        }
+        self.plan = copy.deepcopy(template_plan)
         self.write_plan()
-
         agents = tmp_path / "agents"
-        definer = make_agent_config(agents / "definer.json", "retro-task-definer-v1", "m-definer")
-        builder = make_agent_config(agents / "builder.json", "retro-scorer-builder-v1", "m-builder")
-        auditor = make_agent_config(agents / "auditor.json", "retro-scorer-auditor-v1", "m-auditor")
-        self.good_agent_path = make_agent_config(
-            agents / "candidate-good.json", "candidate-good", "m-candidate"
-        )
-        self.bad_agent_path = make_agent_config(
-            agents / "candidate-bad.json", "candidate-bad", "m-candidate"
-        )
-
-        build_sources(
-            self.paths,
-            BuildConfig(
-                name="pilot",
-                ghostlab=self.client(),
-                task_definer_agent=definer,
-                scorer_builder_agent=builder,
-                scorer_auditor_agent=auditor,
-                lint=accept_all_lint,
-                repeatability_runs=1,
-            ),
-            [SOURCE_ID],
-        )
+        self.good_agent_path = agents / "candidate-good.json"
+        self.bad_agent_path = agents / "candidate-bad.json"
 
     def write_plan(self) -> None:
         write_plan(self.plan_path, self.plan)

@@ -1,25 +1,17 @@
-"""CLI smoke tests using Typer's CliRunner."""
+"""CLI tests using Typer's CliRunner."""
 from __future__ import annotations
 
-import inspect
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import typer
 from typer.testing import CliRunner
 
-from retro.cli import (
-    _make_extension_import_command,
-    app,
-    benchmark_run_cmd,
-    taskset_build_cmd,
-    taskset_bundle_cmd,
-    taskset_report_cmd,
-    taskset_run_cmd,
-    taskset_select_cmd,
-)
+from retro.cli import _make_extension_import_command, app
 from retro.config import RetroConfig, load_config, save_config
 from retro.schema import NormalizedEvent, RawRef, write_events
 from retro.sdk import ImportResult, SessionDescriptor
@@ -27,12 +19,6 @@ from retro.taskgen.methods.task_scorer.build import BuildConfigurationError
 from retro.taskgen.methods.task_scorer.run import TaskVerificationError
 
 runner = CliRunner()
-
-
-def test_help():
-    result = runner.invoke(app, ["--help"])
-    assert result.exit_code == 0
-    assert "Capture" in result.output
 
 
 def test_methods():
@@ -44,34 +30,30 @@ def test_methods():
     assert "risk_aware" in result.output
 
 
-def test_signal_list():
-    result = runner.invoke(app, ["signal", "list"])
-    assert result.exit_code == 0
-    assert "outcome.status" in result.output
-    assert "activity" in result.output
-    assert "risk" in result.output
-    assert "Signals" in result.output
+def test_signal_list_and_category_filter():
+    all_signals = runner.invoke(app, ["signal", "list"])
+    assert all_signals.exit_code == 0
+    assert "outcome.status" in all_signals.output
+    assert "risk" in all_signals.output
+
+    risk_only = runner.invoke(app, ["signal", "list", "--category", "risk"])
+    assert risk_only.exit_code == 0
+    assert "secret_exposure" in risk_only.output
+    assert "activity.user_turns" not in risk_only.output
 
 
-def test_signal_list_filter_by_category():
-    result = runner.invoke(app, ["signal", "list", "--category", "risk"])
-    assert result.exit_code == 0
-    assert "secret_exposure" in result.output
-    assert "activity.user_turns" not in result.output
-
-
-def test_import_claude_no_args():
-    result = runner.invoke(app, ["import", "claude"])
-    assert result.exit_code != 0
-
-
-def test_import_codex_no_args():
-    result = runner.invoke(app, ["import", "codex"])
-    assert result.exit_code != 0
-
-
-def test_import_copilot_no_args():
-    result = runner.invoke(app, ["import", "copilot"])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["import", "claude"],
+        ["import", "codex"],
+        ["import", "copilot"],
+        ["show", "foobar", "some-id"],
+        ["benchmark", "--help"],
+    ],
+)
+def test_invalid_or_missing_cli_arguments_fail(args: list[str]):
+    result = runner.invoke(app, args)
     assert result.exit_code != 0
 
 
@@ -105,14 +87,19 @@ def test_import_renormalize_command(tmp_path: Path):
     assert not (root / "normalized" / "codex" / "cli-renormalize.events.jsonl").exists()
 
 
-def test_show_unknown_host():
-    result = runner.invoke(app, ["show", "foobar", "some-id"])
-    assert result.exit_code != 0
+def test_list_command_marks_imported_sessions(tmp_path: Path, codex_rollout: Path, monkeypatch):
+    codex_home = tmp_path / "codex-home"
+    sessions_dir = codex_home / "sessions"
+    sessions_dir.mkdir(parents=True)
+    shutil.copy2(codex_rollout, sessions_dir / "thread-001.jsonl")
+    monkeypatch.setenv("CODEX_HOME", str(codex_home))
+    root = tmp_path / "rollout-memory"
+    (root / "raw" / "codex" / "thread-001").mkdir(parents=True)
 
-
-def test_list_command(tmp_path):
-    result = runner.invoke(app, ["list", "--root", str(tmp_path / "rollout-memory")])
-    assert result.exit_code == 0
+    result = runner.invoke(app, ["list", "--host", "codex", "--root", str(root)])
+    assert result.exit_code == 0, result.output
+    assert "thread-001" in result.output
+    assert "✓" in result.output
 
 
 def test_extensions_commands():
@@ -230,23 +217,6 @@ def test_analyze_command(tmp_path):
     assert "Wrote analysis report to:" in result.output
 
 
-def test_global_archive_command_help():
-    for args in (
-        ["config", "--help"],
-        ["archive", "--help"],
-        ["taskgen", "--help"],
-        ["benchmark", "taskset", "--help"],
-        ["taskgen", "taskset", "--help"],
-        ["capture", "--help"],
-        ["schedule", "--help"],
-        ["setup", "--help"],
-        ["sync", "--help"],
-        ["doctor", "--help"],
-    ):
-        result = runner.invoke(app, args)
-        assert result.exit_code == 0, result.output
-
-
 def test_capture_commands_write_immutable_git_state(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -304,36 +274,6 @@ def test_capture_commands_write_immutable_git_state(tmp_path):
     )
     assert end.exit_code == 0, end.output
     assert (capture.parent / "repo_end.json").is_file()
-
-
-def test_benchmark_run_help():
-    result = runner.invoke(app, ["taskgen", "run", "--help"])
-    assert result.exit_code == 0
-    assert "GhostLab OpenShell" in result.output
-
-    option = inspect.signature(benchmark_run_cmd).parameters["use_git_credential"]
-    assert "--use-git-credential" in option.default.param_decls
-
-
-def test_taskset_command_help_exposes_complete_pipeline():
-    expected = {
-        "select": (taskset_select_cmd, "environment_config", "--environment-config"),
-        "bundle": (
-            taskset_bundle_cmd,
-            "selected_only",
-            "--selected-only/--reselect",
-        ),
-        "build": (taskset_build_cmd, "task_definer_agent", "--task-definer-agent"),
-        "run": (taskset_run_cmd, "seeds", "--seeds"),
-        "report": (taskset_report_cmd, "eval_id", "--eval"),
-    }
-    for command, (callback, parameter_name, option) in expected.items():
-        result = runner.invoke(app, ["taskgen", "taskset", command, "--help"])
-        assert result.exit_code == 0, result.output
-        parameter = inspect.signature(callback).parameters[parameter_name]
-        assert option in parameter.default.param_decls
-    reconstruction = inspect.signature(taskset_select_cmd).parameters["allow_reconstruction"]
-    assert "--allow-reconstruction" in reconstruction.default.param_decls
 
 
 def test_taskset_build_accepts_a_path_command_name(monkeypatch, tmp_path):

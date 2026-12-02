@@ -37,15 +37,13 @@ This project answers two questions that "another memory store" doesn't:
 - **Dashboard** — a static, offline dashboard over all of the above, plus an
   opt-in localhost server for experiment controls and private grader inspection.
 
-The full design is split across specs in [`specs/`](specs/). The headline ones:
+The remaining design and research specs live in [`specs/`](specs/):
 
-- [`full_rollout_capture_feature_spec.md`](specs/full_rollout_capture_feature_spec.md) — the capture contract.
-- [`rollout_signals_spec.md`](specs/rollout_signals_spec.md) — what signals are and how they aggregate.
-- [`rollout_mining_methods.md`](specs/rollout_mining_methods.md) — the catalog of mining methods.
-- [`memory_storage_backend_spec.md`](specs/memory_storage_backend_spec.md) — SQLite memory index over flat files.
-- [`rollout_dashboard_spec.md`](specs/rollout_dashboard_spec.md) — the dashboard.
-- [`ccusage_comparison_spec.md`](specs/ccusage_comparison_spec.md) — gap analysis vs. ccusage.
-- [`global_rollout_archive_migration_plan.md`](specs/global_rollout_archive_migration_plan.md) — global archive, migration, and periodic sync design.
+- [`memory_storage_backend_spec.md`](specs/memory_storage_backend_spec.md) — SQLite memory index over flat files (partially implemented).
+- [`self_evolving_memory_generation_spec.md`](specs/self_evolving_memory_generation_spec.md) — self-evolving memory generation lifecycle (partially implemented).
+- [`learning/trajectory_environment_releases.md`](specs/learning/trajectory_environment_releases.md) — trajectory-derived environment releases and future RL/validity work.
+- [`learning/experience_learning_algorithm.md`](specs/learning/experience_learning_algorithm.md) — research design for experience learning from rollouts.
+- [`learning/user_task_distribution_benchmark.md`](specs/learning/user_task_distribution_benchmark.md) — research design for user task distribution benchmarking.
 - [`CHANGELOG.md`](CHANGELOG.md) — release history and upgrade notes.
 
 ---
@@ -142,8 +140,8 @@ retro schedule run-now
 retro schedule uninstall
 ```
 
-Root precedence is `--root`, `RETRO_ROOT`, the legacy
-`RETRO_ARTIFACT_ROOT`, user config, then the platform per-user data directory.
+Root precedence is `--root`, `RETRO_ROOT`, user config, then the platform
+per-user data directory.
 Archive-coupled state and the cross-process lock live under
 `<archive>/state/`. Small configuration stays under the platform user data
 directory. On macOS, scheduler logs deliberately stay on the internal disk at
@@ -316,8 +314,7 @@ before using it with a new OpenCode release.
 Provider authors should import only from `retro.sdk`, declare
 `RETRO_EXTENSION_API = "1"`, return `SessionDescriptor` values from
 `discover()`, and write captures only through the `Layout` supplied to the
-adapter constructor. See [`docs/extensions.md`](docs/extensions.md) and
-[`specs/source_extension_api_spec.md`](specs/source_extension_api_spec.md).
+adapter constructor. See [`docs/extensions.md`](docs/extensions.md).
 
 ---
 
@@ -548,7 +545,7 @@ feed mining, memory reindexing, or task-scorer selection. Use
 `retro mine ... --include-excluded` only for an explicit diagnostic override.
 GhostLab's originator/UUID filter prevents newly marked synthetic sessions
 from being captured at all; catalog rules handle historical and unmarked test
-traffic. See [`specs/rollout_catalog_spec.md`](specs/rollout_catalog_spec.md).
+traffic.
 
 ---
 
@@ -580,9 +577,6 @@ Every signal carries id, title, category, kind, unit, polarity, method, version,
 description and applicability, plus per-session evidence (`event_id`s) and
 confidence. Methods: `exact` (direct reading), `heuristic` (rules over facts),
 `regex` (text patterns), `llm` (reserved, unused).
-
-See `specs/rollout_signals_spec.md` for every algorithm, threshold, known bias
-and the hand-label validation numbers.
 
 ### Commands
 
@@ -1331,8 +1325,9 @@ Then publish a GitHub release for that tag. The release event triggers the PyPI 
 | -------------------- | ------------------------------------------------------------------------------------------------------- |
 | `CLAUDE_CONFIG_DIR`  | Override Claude data roots (comma-separated). Wins over the default `~/.claude` + `~/.config/claude`.   |
 | `CODEX_HOME`         | Override Codex roots (comma-separated). Each root is classified into `sqlite_home`/`sessions_dir`/`jsonl_dir`. |
+| `RETRO_ROOT`         | Default archive root (`rollout-memory/` directory) when `--root` is omitted.                            |
+| `RETRO_DASHBOARD_DIR` | Default output directory for the static dashboard when `--out` is omitted.                              |
 | `RETRO_COST_MODE`     | Default `--mode` for the dashboard builder. One of `auto`, `calculate`, `display`.                       |
-| `RETRO_ARTIFACT_ROOT` | Default `--artifact-root` for the dashboard builder (the `rollout-memory/` directory to read).          |
 
 ---
 
@@ -1343,7 +1338,7 @@ Then publish a GitHub release for that tag. The release event triggers the PyPI 
 - **Capture gaps are reported, not hidden.** Unknown event types become `unknown` normalized events with the original payload preserved; counts surface in `retro show`, the `unknown_event_count` signal, and the dashboard.
 - **Everything is evidence-linked.** Signal readings and mined memories carry the `event_id`s they were derived from, so the dashboard can trace any claim back to the source rollout.
 - **Composable.** Capture, signals, mining, and the dashboard each consume the layer below from disk. Re-run any stage independently.
-- **Designed beyond ccusage on purpose.** ccusage reports tokens and costs. This project captures the whole rollout, evaluates it with signals, and turns it into reusable behavioral memory. See [`specs/ccusage_comparison_spec.md`](specs/ccusage_comparison_spec.md) for the full comparison.
+- **Designed beyond ccusage on purpose.** ccusage reports tokens and costs. This project captures the whole rollout, evaluates it with signals, and turns it into reusable behavioral memory.
 
 ## Project layout
 
@@ -1354,7 +1349,6 @@ src/retro/
   cli.py                 # Typer CLI (`retro`)
   renderer.py            # Markdown view
   memory_store.py        # SQLite memory index (FTS5, wiki-links, weave)
-  llm.py                 # headless `codex exec` helper
   dashboard/
     inputs.py            # readers for catalog/, signals/, sync/runs/
     facts.py             # fact table, signal matrix, quality aggregates

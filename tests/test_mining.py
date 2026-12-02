@@ -137,3 +137,53 @@ class TestRiskAwareFilter:
         filtered = filter_risk_aware(result)
         assert len(filtered.candidates) == 1
         assert filtered.candidates[0].id == "1"
+
+
+def test_codex_headless_redacts_secrets_and_parses_structured_output(
+    claude_imported, monkeypatch
+):
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from retro.mining.methods import codex_headless
+
+    layout, session_id = claude_imported
+    normalized = layout.normalized_path("claude-code", session_id)
+    captured_input: dict[str, str] = {}
+
+    def fake_run(cmd, *, input, **_kwargs):
+        captured_input["prompt"] = input
+        out_path = Path(cmd[cmd.index("-o") + 1])
+        out_path.write_text(
+            json.dumps(
+                {
+                    "task_summary": "Run tests after editing",
+                    "candidates": [
+                        {
+                            "kind": "repo_convention",
+                            "text": "Run pytest after modifying modules",
+                            "when_to_use": "Before finishing edits",
+                            "evidence_refs": ["e1"],
+                            "confidence": 0.9,
+                            "priority": 4,
+                            "scope": "repo",
+                            "risk": "low",
+                            "scope_reason": "repo test workflow",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"type":"turn.completed"}\n', stderr="")
+
+    monkeypatch.setattr(codex_headless.subprocess, "run", fake_run)
+    result = mine_with_method(normalized, method="codex_headless")
+
+    assert result.method == "codex_headless"
+    assert len(result.candidates) == 1
+    assert result.candidates[0].text == "Run pytest after modifying modules"
+    capture_file = layout.root / "headless" / "codex_headless" / "claude-code" / f"{session_id}.codex.jsonl"
+    assert capture_file.is_file()
+    assert codex_headless._redact("api_key=sk-proj-1234567890abcdefghijklmnop") == "[REDACTED_SECRET]"
