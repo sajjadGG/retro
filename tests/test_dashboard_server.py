@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer.ghostlab_cli import sha256_file
-from retro.benchmarks.task_scorer.run import AgentSpec
-from retro.benchmarks.task_scorer.suite import CurationPolicy, curate_taskset
 from retro.dashboard.benchmarks import read_benchmarks
 from retro.dashboard.publish import build_dashboard
 from retro.dashboard.server import ControlError, DashboardServer, ExperimentController
+from retro.taskgen.methods.task_scorer.ghostlab_cli import sha256_file
+from retro.taskgen.methods.task_scorer.run import AgentSpec
+from retro.taskgen.methods.task_scorer.suite import CurationPolicy, curate_taskset
 from tests.test_task_scorer_suite import make_published_fixture
 
 

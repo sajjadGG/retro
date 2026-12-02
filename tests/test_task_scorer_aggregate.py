@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from retro.benchmarks.task_scorer.aggregate import (
+from retro.taskgen.methods.task_scorer.aggregate import (
     AttemptRecord,
     aggregate_attempts,
     classify_status,

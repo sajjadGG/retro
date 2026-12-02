@@ -165,18 +165,18 @@ Git-backed sessions that carry `repo_start.json`.
 Build and evaluate a taskset:
 
 ```bash
-retro benchmark taskset select --name personal-git-v1 --host codex --session-file sessions.txt
-retro benchmark taskset bundle --name personal-git-v1 --selected-only
-retro benchmark taskset build --name personal-git-v1 \
+retro taskgen taskset select --name personal-git-v1 --host codex --session-file sessions.txt
+retro taskgen taskset bundle --name personal-git-v1 --selected-only
+retro taskgen taskset build --name personal-git-v1 \
   --ghostlab-bin /path/to/ghostlab \
   --task-definer-agent agents/task-definer.json \
   --scorer-builder-agent agents/scorer-builder.json \
   --scorer-auditor-agent agents/scorer-auditor.json
-retro benchmark taskset run --name personal-git-v1 \
+retro taskgen taskset run --name personal-git-v1 \
   --agent candidate-agents/codex.json \
   --seeds 0,1,2 \
   --ghostlab-bin /path/to/ghostlab
-retro benchmark taskset report --name personal-git-v1 --eval latest
+retro taskgen taskset report --name personal-git-v1 --eval latest
 ```
 
 Selection requires a validated project environment. Provide a prevalidated
@@ -198,7 +198,7 @@ sources never fail with `NO_EXACT_BASE_SHA`. Mining is read-only — `rev-list`,
 `show`, `diff` and `cat-file` only, never a checkout in your working tree.
 
 ```bash
-retro benchmark taskset select --name personal-git-v1 \
+retro taskgen taskset select --name personal-git-v1 \
   --sources both --commit-window-days 180 \
   --commit-max-files 50 --commit-max-lines 2000 \
   --strategy stratified --seed 0 --limit 40 --max-per-repo 10

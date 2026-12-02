@@ -18,11 +18,11 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ...renderer import render_markdown
-from ...schema import NormalizedEvent, RawRef, read_events, write_events
-from ...storage import Layout
-from ...utils import atomic_write_text
-from . import git_state
+from ....renderer import render_markdown
+from ....schema import NormalizedEvent, RawRef, read_events, write_events
+from ....storage import Layout
+from ....utils import atomic_write_text
+from ...common import git_state
 from .schema import (
     ProjectEnvironment,
     SchemaError,
@@ -562,7 +562,7 @@ def build_source_bundle(
 
 @dataclass(frozen=True)
 class BundleOutcome:
-    """One source's result from ``retro benchmark taskset bundle``."""
+    """One source's result from ``retro taskgen taskset bundle``."""
 
     source_id: str
     host: str
@@ -740,7 +740,7 @@ def bundle_taskset(
     commit_repos: Sequence[Path] | None = None,
     commit_limits: Any = None,
 ) -> TasksetBundleReport:
-    """Bundle a taskset's sources for ``retro benchmark taskset bundle``.
+    """Bundle a taskset's sources for ``retro taskgen taskset bundle``.
 
     With ``selected_only`` (the spec's ``--selected-only``) the source set comes
     from ``selection.json`` and each source is re-proven from Git evidence before
@@ -758,7 +758,7 @@ def bundle_taskset(
         path = selection_path(layout, name)
         if not path.is_file():
             raise BundleError(
-                f"no selection at {path}; run 'retro benchmark taskset select --name {name}' first"
+                f"no selection at {path}; run 'retro taskgen taskset select --name {name}' first"
             )
         payload = load_selection(path)
         recorded = payload.get("environment") or {}

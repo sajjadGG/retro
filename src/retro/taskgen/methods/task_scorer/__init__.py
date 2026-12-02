@@ -5,6 +5,28 @@ provenance, source selection, immutable source bundles, the bounded
 ``retro-context`` inspection tool, and the static task lint. Ghostlab-facing
 execution stages are separate modules in this package.
 """
+from ...common.git_state import (
+    BaseResolution,
+    CaptureExistsError,
+    CaptureRecord,
+    GitError,
+    OutcomeResolution,
+    RepoStateCapture,
+    capture_repo_state,
+    capture_repository_state,
+    materialize_tree,
+    repo_identity,
+    resolve_base,
+    resolve_outcome,
+    resolve_session_cwd,
+    write_session_capture,
+)
+from ...common.sampling import (
+    OutcomeLabels,
+    SamplingPlan,
+    compute_outcome_labels,
+    plan_sample,
+)
 from .aggregate import BenchmarkAggregate, aggregate_attempts
 from .build import (
     BuildConfig,
@@ -40,34 +62,12 @@ from .environment import (
     resolve_environment,
 )
 from .ghostlab_cli import GhostlabCli, GhostlabError
-from .git_state import (
-    BaseResolution,
-    CaptureExistsError,
-    CaptureRecord,
-    GitError,
-    OutcomeResolution,
-    RepoStateCapture,
-    capture_repo_state,
-    capture_repository_state,
-    materialize_tree,
-    repo_identity,
-    resolve_base,
-    resolve_outcome,
-    resolve_session_cwd,
-    write_session_capture,
-)
 from .run import (
     RunConfig,
     TasksetReportSummary,
     TasksetRunSummary,
     report_taskset,
     run_taskset,
-)
-from .sampling import (
-    OutcomeLabels,
-    SamplingPlan,
-    compute_outcome_labels,
-    plan_sample,
 )
 from .schema import (
     REJECTION_CODES,

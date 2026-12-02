@@ -4,6 +4,14 @@
 
 ### Added
 
+- `retro.taskgen` (renamed from `retro.benchmarks`): a self-contained
+  task-generation sub-project. `TraceDataset` defines the rollout dataset
+  `D_t`, `register_taskgen`/`generate` define methods `T(D_t)`, shared helpers
+  (`git_state`, `reconstruction`, `sampling`, `metrics`, `contracts`) live in
+  `taskgen/common/`, and the time-consistent and task-scorer generators live
+  in `taskgen/methods/`. The CLI group is now `retro taskgen` (`retro
+  benchmark` remains as a hidden alias) with new `methods` and `traces`
+  commands. Archive directories (`benchmarks/`) are unchanged.
 - `retro capture hooks install|uninstall|status` and `retro setup
   --capture-hooks` (opt-in, off by default): user-level agent-host session
   hooks that run `retro capture start|end` automatically for Claude Code

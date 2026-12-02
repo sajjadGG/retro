@@ -25,7 +25,7 @@ dev = [
 
 [project.scripts]
 retro = "retro.cli:app"
-retro-context = "retro.benchmarks.task_scorer.context_cli:main"
+retro-context = "retro.taskgen.methods.task_scorer.context_cli:main"
 
 [tool.retro.extensions]
 api-version = "1"

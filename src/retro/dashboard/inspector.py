@@ -7,12 +7,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..benchmarks.task_scorer.build import resolve_taskset_paths
-from ..benchmarks.task_scorer.ghostlab_cli import sha256_file, sha256_text
-from ..benchmarks.task_scorer.run import PublishedTask, verify_published_task
-from ..benchmarks.task_scorer.schema import SCHEMA_ASSET_DIR
-from ..benchmarks.task_scorer.suite import load_suite
 from ..storage import Layout
+from ..taskgen.methods.task_scorer.build import resolve_taskset_paths
+from ..taskgen.methods.task_scorer.ghostlab_cli import sha256_file, sha256_text
+from ..taskgen.methods.task_scorer.run import PublishedTask, verify_published_task
+from ..taskgen.methods.task_scorer.schema import SCHEMA_ASSET_DIR
+from ..taskgen.methods.task_scorer.suite import load_suite
 from .benchmarks import _text
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")

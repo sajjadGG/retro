@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer.ghostlab_cli import (
+from retro.taskgen.methods.task_scorer.ghostlab_cli import (
     ArtifactRunRequest,
     CommandOutcome,
     ExportSpec,
@@ -844,7 +844,7 @@ def test_tree_hash_is_stable_and_skips_caches(tmp_path: Path) -> None:
 
 
 def test_score_reports_are_validated_against_the_packaged_schema(tmp_path: Path) -> None:
-    from retro.benchmarks.task_scorer.ghostlab_cli import (
+    from retro.taskgen.methods.task_scorer.ghostlab_cli import (
         SCORE_REPORT_CONTRACT,
         packaged_contract_errors,
         schema_path,
@@ -904,7 +904,7 @@ def test_score_reports_are_validated_against_the_packaged_schema(tmp_path: Path)
 def test_report_invariants_survive_a_missing_schema_asset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from retro.benchmarks.task_scorer import ghostlab_cli as module
+    from retro.taskgen.methods.task_scorer import ghostlab_cli as module
 
     monkeypatch.setattr(module, "PACKAGED_SCHEMAS", {})
     report = {

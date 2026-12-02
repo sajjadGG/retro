@@ -10,8 +10,6 @@ from pathlib import Path
 import typer
 from typer.testing import CliRunner
 
-from retro.benchmarks.task_scorer.build import BuildConfigurationError
-from retro.benchmarks.task_scorer.run import TaskVerificationError
 from retro.cli import (
     _make_extension_import_command,
     app,
@@ -25,6 +23,8 @@ from retro.cli import (
 from retro.config import RetroConfig, load_config, save_config
 from retro.schema import NormalizedEvent, RawRef, write_events
 from retro.sdk import ImportResult, SessionDescriptor
+from retro.taskgen.methods.task_scorer.build import BuildConfigurationError
+from retro.taskgen.methods.task_scorer.run import TaskVerificationError
 
 runner = CliRunner()
 
@@ -234,8 +234,9 @@ def test_global_archive_command_help():
     for args in (
         ["config", "--help"],
         ["archive", "--help"],
-        ["benchmark", "--help"],
+        ["taskgen", "--help"],
         ["benchmark", "taskset", "--help"],
+        ["taskgen", "taskset", "--help"],
         ["capture", "--help"],
         ["schedule", "--help"],
         ["setup", "--help"],
@@ -306,7 +307,7 @@ def test_capture_commands_write_immutable_git_state(tmp_path):
 
 
 def test_benchmark_run_help():
-    result = runner.invoke(app, ["benchmark", "run", "--help"])
+    result = runner.invoke(app, ["taskgen", "run", "--help"])
     assert result.exit_code == 0
     assert "GhostLab OpenShell" in result.output
 
@@ -327,7 +328,7 @@ def test_taskset_command_help_exposes_complete_pipeline():
         "report": (taskset_report_cmd, "eval_id", "--eval"),
     }
     for command, (callback, parameter_name, option) in expected.items():
-        result = runner.invoke(app, ["benchmark", "taskset", command, "--help"])
+        result = runner.invoke(app, ["taskgen", "taskset", command, "--help"])
         assert result.exit_code == 0, result.output
         parameter = inspect.signature(callback).parameters[parameter_name]
         assert option in parameter.default.param_decls
@@ -351,7 +352,7 @@ def test_taskset_build_accepts_a_path_command_name(monkeypatch, tmp_path):
     result = runner.invoke(
         app,
         [
-            "benchmark",
+            "taskgen",
             "taskset",
             "build",
             "--name",
@@ -386,7 +387,7 @@ def test_taskset_run_allows_ghostlab_environment_fallback(monkeypatch, tmp_path)
     result = runner.invoke(
         app,
         [
-            "benchmark",
+            "taskgen",
             "taskset",
             "run",
             "--name",

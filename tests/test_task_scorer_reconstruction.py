@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import bundle, reconstruction, selection
 from retro.storage import Layout
+from retro.taskgen.common import reconstruction
+from retro.taskgen.methods.task_scorer import bundle, selection
 from tests.task_scorer_helpers import event, git, install_session, make_repo, repo_state_json
 
 

@@ -9,13 +9,14 @@ from typing import Any
 
 import pytest
 
-from retro.benchmarks.task_scorer.build import TasksetPaths, build_taskset
-from retro.benchmarks.task_scorer.bundle import bundle_taskset
-from retro.benchmarks.task_scorer.ghostlab_cli import GhostlabCli, sha256_file, sha256_json, write_json
-from retro.benchmarks.task_scorer.run import report_taskset, run_taskset
-from retro.benchmarks.task_scorer.schema import ProjectEnvironment, SchemaError, compute_task_id
-from retro.benchmarks.task_scorer.selection import select_taskset
-from retro.benchmarks.task_scorer.suite import (
+from retro.storage import Layout
+from retro.taskgen.methods.task_scorer.build import TasksetPaths, build_taskset
+from retro.taskgen.methods.task_scorer.bundle import bundle_taskset
+from retro.taskgen.methods.task_scorer.ghostlab_cli import GhostlabCli, sha256_file, sha256_json, write_json
+from retro.taskgen.methods.task_scorer.run import report_taskset, run_taskset
+from retro.taskgen.methods.task_scorer.schema import ProjectEnvironment, SchemaError, compute_task_id
+from retro.taskgen.methods.task_scorer.selection import select_taskset
+from retro.taskgen.methods.task_scorer.suite import (
     CURATION_POLICY_SCHEMA,
     CurationPolicy,
     SuiteError,
@@ -26,7 +27,6 @@ from retro.benchmarks.task_scorer.suite import (
     group_tasks,
     load_suite,
 )
-from retro.storage import Layout
 from tests.task_scorer_harness import (
     TASK_PROMPT,
     make_agent_config,

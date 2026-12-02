@@ -13,7 +13,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from retro.benchmarks.task_scorer.bundle import compute_content_hash
+from retro.taskgen.methods.task_scorer.bundle import compute_content_hash
 
 FAKE_GHOSTLAB = r'''#!/usr/bin/env python3
 """Minimal stand-in for the public ghostlab CLI used by Retro."""

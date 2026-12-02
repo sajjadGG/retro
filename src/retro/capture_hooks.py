@@ -745,7 +745,7 @@ def _run_hook_entry(
     if not inside_git_repo(cwd):
         return
 
-    from .benchmarks.task_scorer.git_state import (
+    from .taskgen.common.git_state import (
         CaptureExistsError,
         GitError,
         capture_repository_state,

@@ -22,49 +22,6 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from .benchmarks import (
-    BenchmarkEvaluationResult,
-    build_time_consistent_benchmark,
-    evaluate_time_consistent_benchmark,
-    run_ghostlab_benchmark,
-)
-from .benchmarks.task_scorer.build import (
-    BuildConfigurationError,
-    TasksetBuildSummary,
-    build_taskset,
-    resolve_taskset_paths,
-)
-from .benchmarks.task_scorer.bundle import BundleError, bundle_taskset
-from .benchmarks.task_scorer.commit_sources import CommitLimits, CommitSourceError
-from .benchmarks.task_scorer.environment import DockerContainerRuntime, resolve_environment
-from .benchmarks.task_scorer.episodes import (
-    EpisodeError,
-    export_episodes,
-    materialize_episode,
-    score_episode,
-)
-from .benchmarks.task_scorer.ghostlab_cli import GhostlabError
-from .benchmarks.task_scorer.git_state import (
-    CaptureExistsError,
-    GitError,
-    capture_repository_state,
-)
-from .benchmarks.task_scorer.run import (
-    AgentSpec,
-    TasksetReportSummary,
-    TasksetRunSummary,
-    TaskVerificationError,
-    report_taskset,
-    run_taskset,
-)
-from .benchmarks.task_scorer.schema import ProjectEnvironment, SchemaError
-from .benchmarks.task_scorer.selection import (
-    EnvironmentResolver,
-    SelectionError,
-    SourceCandidate,
-    select_taskset,
-)
-from .benchmarks.task_scorer.suite import SuiteError, curate_taskset, load_policy, load_suite
 from .catalog import Catalog, SessionRecord, load_catalog, update_catalog
 from .catalog.cli import projects_app, rules_app, sessions_app
 from .config import (
@@ -107,6 +64,49 @@ from .signals import (
     update_signals,
 )
 from .storage import Layout, default_layout
+from .taskgen import (
+    BenchmarkEvaluationResult,
+    build_time_consistent_benchmark,
+    evaluate_time_consistent_benchmark,
+    run_ghostlab_benchmark,
+)
+from .taskgen.common.git_state import (
+    CaptureExistsError,
+    GitError,
+    capture_repository_state,
+)
+from .taskgen.methods.task_scorer.build import (
+    BuildConfigurationError,
+    TasksetBuildSummary,
+    build_taskset,
+    resolve_taskset_paths,
+)
+from .taskgen.methods.task_scorer.bundle import BundleError, bundle_taskset
+from .taskgen.methods.task_scorer.commit_sources import CommitLimits, CommitSourceError
+from .taskgen.methods.task_scorer.environment import DockerContainerRuntime, resolve_environment
+from .taskgen.methods.task_scorer.episodes import (
+    EpisodeError,
+    export_episodes,
+    materialize_episode,
+    score_episode,
+)
+from .taskgen.methods.task_scorer.ghostlab_cli import GhostlabError
+from .taskgen.methods.task_scorer.run import (
+    AgentSpec,
+    TasksetReportSummary,
+    TasksetRunSummary,
+    TaskVerificationError,
+    report_taskset,
+    run_taskset,
+)
+from .taskgen.methods.task_scorer.schema import ProjectEnvironment, SchemaError
+from .taskgen.methods.task_scorer.selection import (
+    EnvironmentResolver,
+    SelectionError,
+    SourceCandidate,
+    select_taskset,
+)
+from .taskgen.methods.task_scorer.suite import SuiteError, curate_taskset, load_policy, load_suite
 
 if TYPE_CHECKING:
     from .capture_hooks import HookChange
@@ -137,16 +137,17 @@ signal_app = typer.Typer(
 )
 app.add_typer(signal_app, name="signal")
 
-benchmark_app = typer.Typer(
+taskgen_app = typer.Typer(
     no_args_is_help=True,
-    help="Build and evaluate time-consistent private benchmarks from rollouts.",
+    help="Generate scoreable eval/train tasksets T(D_t) from a dataset of rollouts D_t.",
 )
-app.add_typer(benchmark_app, name="benchmark")
+app.add_typer(taskgen_app, name="taskgen")
+app.add_typer(taskgen_app, name="benchmark", hidden=True, help="Deprecated alias of `taskgen`.")
 taskset_app = typer.Typer(
     no_args_is_help=True,
     help="Build and evaluate Git-backed implementation tasks with hidden scorers.",
 )
-benchmark_app.add_typer(taskset_app, name="taskset")
+taskgen_app.add_typer(taskset_app, name="taskset")
 
 experiment_app = typer.Typer(
     no_args_is_help=True,
@@ -1783,8 +1784,8 @@ def experiment_create_cmd(
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ) -> None:
     """Save an immutable plan; this command never starts a model."""
-    from .benchmarks.task_scorer.experiments import ExperimentError, create_experiment
-    from .benchmarks.task_scorer.run import parse_seeds
+    from .taskgen.methods.task_scorer.experiments import ExperimentError, create_experiment
+    from .taskgen.methods.task_scorer.run import parse_seeds
 
     selections = []
     for value in dataset:
@@ -1815,8 +1816,8 @@ def experiment_list_cmd(
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ) -> None:
     """List experiment jobs separately from task datasets."""
-    from .benchmarks.task_scorer.experiments import ExperimentError, list_experiments
     from .dashboard.benchmarks import project_experiment
+    from .taskgen.methods.task_scorer.experiments import ExperimentError, list_experiments
 
     try:
         records = list_experiments(_layout(root))
@@ -1839,7 +1840,7 @@ def experiment_show_cmd(
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ) -> None:
     """Inspect a frozen job and its progress without starting agents."""
-    from .benchmarks.task_scorer.experiments import ExperimentError, load_experiment
+    from .taskgen.methods.task_scorer.experiments import ExperimentError, load_experiment
 
     try:
         record = load_experiment(_layout(root), experiment_id)
@@ -1857,7 +1858,7 @@ def experiment_run_cmd(
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ) -> None:
     """Explicitly start/resume a planned job; model charges may apply."""
-    from .benchmarks.task_scorer.experiments import ExperimentError, run_experiment
+    from .taskgen.methods.task_scorer.experiments import ExperimentError, run_experiment
 
     try:
         record = run_experiment(_layout(root), experiment_id, ghostlab=ghostlab_bin)
@@ -1879,7 +1880,7 @@ def experiment_cleanup_cmd(
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ) -> None:
     """Clean only owned experiment artifacts; retain task bundles, grades and evidence."""
-    from .benchmarks.task_scorer.experiments import ExperimentError, cleanup_experiment
+    from .taskgen.methods.task_scorer.experiments import ExperimentError, cleanup_experiment
 
     try:
         record = cleanup_experiment(_layout(root), experiment_id, prune_artifacts=prune_artifacts)
@@ -1891,7 +1892,7 @@ def experiment_cleanup_cmd(
         raise typer.Exit(1)
 
 
-@benchmark_app.command("build")
+@taskgen_app.command("build")
 def benchmark_build_cmd(
     benchmark_id: str = typer.Argument(..., help="Immutable benchmark version identifier"),
     project: Path = typer.Option(
@@ -1937,7 +1938,7 @@ def benchmark_build_cmd(
     console.print(f"  diagnostics: {result.observed_predictions_path}")
 
 
-@benchmark_app.command("evaluate")
+@taskgen_app.command("evaluate")
 def benchmark_evaluate_cmd(
     benchmark_id: str = typer.Argument(..., help="Benchmark version identifier"),
     predictions: Path = typer.Argument(
@@ -1983,7 +1984,7 @@ def benchmark_evaluate_cmd(
     _print_benchmark_evaluation(result)
 
 
-@benchmark_app.command("run")
+@taskgen_app.command("run")
 def benchmark_run_cmd(
     benchmark_id: str = typer.Argument(..., help="Benchmark version identifier"),
     model: str = typer.Option(..., "--model", help="GitHub Copilot model identifier"),
@@ -2098,7 +2099,7 @@ def _print_benchmark_evaluation(result: BenchmarkEvaluationResult) -> None:
     console.print(f"[green]wrote immutable run to {result.path}[/green]")
 
 
-@benchmark_app.command("list")
+@taskgen_app.command("list")
 def benchmark_list_cmd(
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ) -> None:
@@ -2141,6 +2142,93 @@ def benchmark_list_cmd(
                     legacy_contract.get("cutoff_time", "?"),
                 )
             ),
+        )
+    console.print(table)
+
+
+@taskgen_app.command("methods")
+def taskgen_methods_cmd() -> None:
+    """List registered taskgen methods T."""
+    from .taskgen import list_methods
+
+    table = Table(title="Taskgen methods")
+    table.add_column("name")
+    table.add_column("purpose")
+    table.add_column("scorer")
+    table.add_column("drive with")
+    for method in list_methods():
+        table.add_row(
+            method.name,
+            method.purpose,
+            method.scorer,
+            method.cli or "retro.taskgen.generate(...)",
+        )
+    console.print(table)
+
+
+@taskgen_app.command("traces")
+def taskgen_traces_cmd(
+    host: Optional[list[str]] = typer.Option(None, "--host", help="Restrict to these hosts."),
+    project: Optional[list[str]] = typer.Option(None, "--project", help="Restrict to project ids."),
+    since: Optional[str] = typer.Option(None, help="Only traces started at/after this ISO time."),
+    until: Optional[str] = typer.Option(None, help="Only traces started before this ISO time."),
+    interactive_only: bool = typer.Option(False, "--interactive-only"),
+    require_git: bool = typer.Option(False, "--require-git"),
+    min_tool_calls: int = typer.Option(0, "--min-tool-calls", min=0),
+    sample: Optional[int] = typer.Option(None, "--sample", min=0, help="Seeded sample size."),
+    seed: int = typer.Option(0, help="Seed for --sample."),
+    as_json: bool = typer.Option(False, "--json", help="Emit JSON lines instead of a table."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Show the trace dataset D_t a taskgen method would consume."""
+    from .taskgen import TraceDataset
+
+    dataset = TraceDataset.from_archive(
+        _layout(root),
+        hosts=host or None,
+        projects=project or None,
+        since=since,
+        until=until,
+        interactive_only=interactive_only,
+        require_git=require_git,
+        min_tool_calls=min_tool_calls,
+    )
+    if sample is not None:
+        dataset = dataset.sample(sample, seed=seed)
+    if as_json:
+        for trace in dataset:
+            record = trace.record
+            typer.echo(
+                json.dumps(
+                    {
+                        "key": trace.key,
+                        "host": trace.host,
+                        "session_id": trace.session_id,
+                        "project": trace.project_id,
+                        "started_at": record.started_at,
+                        "tool_calls": record.counts.get("tool_calls", 0),
+                        "events_path": str(trace.events_path),
+                        "first_prompt": record.first_prompt,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+        return
+    table = Table(title=f"D_t: {len(dataset)} traces")
+    table.add_column("started")
+    table.add_column("key")
+    table.add_column("project")
+    table.add_column("tools", justify="right")
+    table.add_column("first prompt")
+    for trace in dataset:
+        record = trace.record
+        prompt = " ".join((record.first_prompt or "").split())
+        table.add_row(
+            (record.started_at or "")[:16],
+            trace.key,
+            trace.project_id,
+            str(record.counts.get("tool_calls", 0)),
+            prompt[:80],
         )
     console.print(table)
 
@@ -2936,9 +3024,9 @@ def dashboard_serve(
     ),
 ) -> None:
     """Serve local experiment planning, explicit job starts and private grader inspection."""
-    from .benchmarks.task_scorer.ghostlab_cli import GhostlabCli
     from .dashboard import build_dashboard
     from .dashboard.server import ControlError, DashboardServer, ExperimentController
+    from .taskgen.methods.task_scorer.ghostlab_cli import GhostlabCli
 
     layout, directory = _layout(root), resolve_dashboard_dir(out)
     try:

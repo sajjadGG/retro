@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ...schema import NormalizedEvent, read_events
-from ...utils import event_command_text, event_text, truncate
+from ....schema import NormalizedEvent, read_events
+from ....utils import event_command_text, event_text, truncate
 from .bundle import MANIFEST_NAME, BundleError, load_bundle, verify_bundle
 from .schema import SchemaError, SourceBundleManifest
 

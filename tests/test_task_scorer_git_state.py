@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import git_state
 from retro.storage import Layout
+from retro.taskgen.common import git_state
 from tests.task_scorer_helpers import (
     event,
     git,

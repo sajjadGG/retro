@@ -221,19 +221,19 @@ does not mutate existing releases or historical evaluation thresholds.
 ## 6. Training episodes and evaluation cohorts
 
 ```bash
-retro benchmark taskset curate --name personal-v1 --suite release-v1 \
+retro taskgen taskset curate --name personal-v1 --suite release-v1 \
   --policy /outside/repo/curation.json
 
-retro benchmark taskset run --name personal-v1 --suite release-v1 --split test \
+retro taskgen taskset run --name personal-v1 --suite release-v1 --split test \
   --agent agents/candidate-a.json --seeds 0,1,2 --eval heldout-v1
-retro benchmark taskset run --name personal-v1 --suite release-v1 --split test \
+retro taskgen taskset run --name personal-v1 --suite release-v1 --split test \
   --agent agents/candidate-b.json --seeds 0,1,2 --eval heldout-v1
 
-retro benchmark taskset export --name personal-v1 --suite release-v1 \
+retro taskgen taskset export --name personal-v1 --suite release-v1 \
   --split train --out /external/data/train-v1 --include-rewards
-retro benchmark taskset reset --name personal-v1 --suite release-v1 \
+retro taskgen taskset reset --name personal-v1 --suite release-v1 \
   --split train --task-id <id> --out /external/data/episode-1
-retro benchmark taskset reward --name personal-v1 --suite release-v1 \
+retro taskgen taskset reward --name personal-v1 --suite release-v1 \
   --split train --task-id <id> --candidate /external/data/candidate-state.tar.zst \
   --out /external/data/reward-1 --ghostlab-bin /path/to/ghostlab
 ```

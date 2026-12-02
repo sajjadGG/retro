@@ -8,7 +8,6 @@ from typer.testing import CliRunner
 
 import retro.catalog.rules as catalog_rules_module
 import retro.catalog.store as catalog_store
-from retro.benchmarks.task_scorer.selection import select_source
 from retro.catalog import SessionRecord, load_catalog, update_catalog
 from retro.catalog.annotations import append_annotation
 from retro.catalog.markers import parse_markers
@@ -35,6 +34,7 @@ from retro.signals.analyze import analyze_sessions
 from retro.signals.store import load_signal_store, update_signals
 from retro.storage import Layout
 from retro.sync import update_rendered
+from retro.taskgen.methods.task_scorer.selection import select_source
 from retro.utils import event_text
 
 FIXTURES = Path(__file__).parent / "fixtures"

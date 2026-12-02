@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import environment, git_state
+from retro.taskgen.common import git_state
+from retro.taskgen.methods.task_scorer import environment
 from tests.task_scorer_helpers import git, make_repo
 
 pytestmark = pytest.mark.filterwarnings("ignore")

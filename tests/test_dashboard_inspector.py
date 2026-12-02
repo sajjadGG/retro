@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer.ghostlab_cli import sha256_file, sha256_text, write_json
-from retro.benchmarks.task_scorer.run import TaskVerificationError, run_taskset, verify_published_task
-from retro.benchmarks.task_scorer.suite import CurationPolicy, curate_taskset, load_suite
 from retro.dashboard import inspector
 from retro.dashboard.inspector import InspectionError, inspect_grader, inspect_run
+from retro.taskgen.methods.task_scorer.ghostlab_cli import sha256_file, sha256_text, write_json
+from retro.taskgen.methods.task_scorer.run import TaskVerificationError, run_taskset, verify_published_task
+from retro.taskgen.methods.task_scorer.suite import CurationPolicy, curate_taskset, load_suite
 from tests.test_task_scorer_suite import PublishedFixture, make_published_fixture
 
 

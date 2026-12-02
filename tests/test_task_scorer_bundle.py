@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import bundle as bundle_mod
-from retro.benchmarks.task_scorer import selection
-from retro.benchmarks.task_scorer.schema import ProjectEnvironment, SourceBundleManifest, TaskLimits
 from retro.storage import Layout
+from retro.taskgen.methods.task_scorer import bundle as bundle_mod
+from retro.taskgen.methods.task_scorer import selection
+from retro.taskgen.methods.task_scorer.schema import ProjectEnvironment, SourceBundleManifest, TaskLimits
 from tests.task_scorer_helpers import (
     install_session,
     make_repo,

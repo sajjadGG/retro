@@ -8,8 +8,8 @@ import pytest
 from rich.text import Text
 from typer.testing import CliRunner
 
-from retro.benchmarks.task_scorer.suite import CurationPolicy, curate_taskset
 from retro.cli import app
+from retro.taskgen.methods.task_scorer.suite import CurationPolicy, curate_taskset
 from tests.task_scorer_harness import PRESERVING_FEATURE
 from tests.test_task_scorer_suite import PublishedFixture, make_published_fixture
 
@@ -29,7 +29,7 @@ def test_environment_commands_have_help(command: str, color: bool):
         "NO_COLOR": None if color else "1",
         "TERM": "xterm-256color" if color else "dumb",
     }
-    result = runner.invoke(app, ["benchmark", "taskset", command, "--help"], color=color, env=env)
+    result = runner.invoke(app, ["taskgen", "taskset", command, "--help"], color=color, env=env)
     assert result.exit_code == 0, result.output
     assert "--suite" in Text.from_ansi(result.output).plain
 
@@ -41,7 +41,7 @@ def test_cli_curates_exports_resets_and_grades_a_real_candidate(
     policy.write_text(
         json.dumps(CurationPolicy(split_ratios={"train": 1, "validation": 0, "test": 0}).to_dict())
     )
-    base = ["benchmark", "taskset"]
+    base = ["taskgen", "taskset"]
     scope = ["--name", "pilot", "--root", str(published.layout.root), "--suite", "training-v1"]
     result = runner.invoke(app, base + ["curate", "--policy", str(policy)] + scope)
     assert result.exit_code == 0, result.output
@@ -77,12 +77,12 @@ def test_cli_reward_reports_missing_runner_without_a_fake_zero(published: Publis
         "--name", "pilot", "--root", str(published.layout.root),
         "--suite", suite.suite_id, "--split", "test", "--task-id", published.task_id,
     ]
-    reset = runner.invoke(app, ["benchmark", "taskset", "reset", "--out", str(episode)] + scope)
+    reset = runner.invoke(app, ["taskgen", "taskset", "reset", "--out", str(episode)] + scope)
     assert reset.exit_code == 0, reset.output
     out = tmp_path / "reward"
     result = runner.invoke(
         app,
-        ["benchmark", "taskset", "reward", "--out", str(out),
+        ["taskgen", "taskset", "reward", "--out", str(out),
          "--candidate", str(episode / "workspace"), "--ghostlab-bin", str(tmp_path / "no-runner")]
         + scope,
     )

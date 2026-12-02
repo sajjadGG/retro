@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from retro.benchmarks.task_scorer.build import (
+from retro.taskgen.methods.task_scorer.build import (
     ACTIVE_TASKS_SCHEMA,
     BASE_MAX_TOTAL,
     ORACLE_MIN_TOTAL,
@@ -40,8 +40,8 @@ from retro.benchmarks.task_scorer.build import (
     unpack_bundle,
     validate_scorer_package,
 )
-from retro.benchmarks.task_scorer.bundle import compute_content_hash
-from retro.benchmarks.task_scorer.ghostlab_cli import GhostlabCli
+from retro.taskgen.methods.task_scorer.bundle import compute_content_hash
+from retro.taskgen.methods.task_scorer.ghostlab_cli import GhostlabCli
 from tests.task_scorer_harness import (
     BASE_TREE,
     CHANGING_FEATURE,
@@ -1266,7 +1266,7 @@ def test_lint_outcome_coercion_accepts_several_shapes() -> None:
 
 def test_resolve_lint_fn_explains_a_missing_foundation_module() -> None:
     with pytest.raises(BuildConfigurationError) as excinfo:
-        resolve_lint_fn("retro.benchmarks.task_scorer.__definitely_missing__")
+        resolve_lint_fn("retro.taskgen.methods.task_scorer.__definitely_missing__")
     assert "BuildConfig(lint=...)" in str(excinfo.value)
 
 
@@ -1458,8 +1458,8 @@ def test_base_must_fail_the_declared_requested_behavior_gate(fixture: _Fixture) 
 
 
 def test_check_builder_contract_allows_a_mutable_candidate_workspace(fixture: _Fixture) -> None:
-    from retro.benchmarks.task_scorer.build import check_builder_contract
-    from retro.benchmarks.task_scorer.ghostlab_cli import ArtifactRunRequest, ExportSpec
+    from retro.taskgen.methods.task_scorer.build import check_builder_contract
+    from retro.taskgen.methods.task_scorer.ghostlab_cli import ArtifactRunRequest, ExportSpec
 
     fixture.plan["artifact_runs"]["retro-task-definer-v1"]["mutate_source"] = True
     fixture.write_plan()
@@ -1484,7 +1484,7 @@ def test_check_builder_contract_allows_a_mutable_candidate_workspace(fixture: _F
 
 def test_build_uses_the_foundation_task_lint_by_default(fixture: _Fixture) -> None:
     """No injected lint: build must resolve and drive retro ... task_scorer.task_lint."""
-    from retro.benchmarks import task_scorer
+    from retro.taskgen.methods import task_scorer
 
     schema = Path(task_scorer.__file__).parent / "schemas" / "task-definitions.schema.json"
     result = build_sources(
@@ -1540,7 +1540,7 @@ def test_taskset_paths_from_the_real_archive_layout(tmp_path: Path) -> None:
 
 
 def test_packaged_instruction_helpers_expose_the_shipped_files() -> None:
-    from retro.benchmarks.task_scorer.build import (
+    from retro.taskgen.methods.task_scorer.build import (
         INSTRUCTION_ASSET_DIR,
         PACKAGED_INSTRUCTIONS,
         instruction_path,
@@ -1609,7 +1609,7 @@ def test_definer_run_passes_the_packaged_contract_to_ghostlab(fixture: _Fixture)
 
 
 def default_build_id_for(fixture: _Fixture) -> str:
-    from retro.benchmarks.task_scorer.build import default_build_id
+    from retro.taskgen.methods.task_scorer.build import default_build_id
 
     manifest = json.loads((fixture.source_root / "manifest.json").read_text())
     return default_build_id(
@@ -1623,7 +1623,7 @@ def default_build_id_for(fixture: _Fixture) -> str:
 def test_default_build_id_covers_verified_bundle_digest_and_runtime_policy(
     fixture: _Fixture,
 ) -> None:
-    from retro.benchmarks.task_scorer.build import default_build_id
+    from retro.taskgen.methods.task_scorer.build import default_build_id
 
     digest = json.loads((fixture.source_root / "manifest.json").read_text())[
         "content_sha256"
@@ -1659,7 +1659,7 @@ def test_default_build_id_covers_verified_bundle_digest_and_runtime_policy(
 def test_default_build_id_requires_complete_verified_source_digests(
     fixture: _Fixture,
 ) -> None:
-    from retro.benchmarks.task_scorer.build import default_build_id
+    from retro.taskgen.methods.task_scorer.build import default_build_id
 
     with pytest.raises(BuildConfigurationError, match="verified source bundle digests"):
         default_build_id("pilot", fixture.config(), [SOURCE_ID])
@@ -1675,7 +1675,7 @@ def test_default_build_id_requires_complete_verified_source_digests(
 def test_default_build_id_hashes_agent_inputs_and_sandbox_policy(
     fixture: _Fixture,
 ) -> None:
-    from retro.benchmarks.task_scorer.build import default_build_id
+    from retro.taskgen.methods.task_scorer.build import default_build_id
 
     skill = fixture.definer_agent.parent / "skills" / "context" / "SKILL.md"
     skill_script = skill.parent / "scripts" / "context.py"
@@ -1734,7 +1734,7 @@ def test_audit_violating_the_packaged_contract_is_rejected(fixture: _Fixture) ->
 
 
 def test_agent_instruction_drift_is_warned_and_changes_the_fingerprint(fixture: _Fixture) -> None:
-    from retro.benchmarks.task_scorer.build import agent_instruction_hashes, instruction_sha256
+    from retro.taskgen.methods.task_scorer.build import agent_instruction_hashes, instruction_sha256
 
     hashes, warnings = agent_instruction_hashes(fixture.definer_agent)
     assert hashes == {"instructions/task-definer.md": instruction_sha256("task-definer")}
@@ -1751,7 +1751,7 @@ def test_agent_instruction_drift_is_warned_and_changes_the_fingerprint(fixture: 
 
 
 def test_unresolvable_agent_instruction_is_warned(fixture: _Fixture) -> None:
-    from retro.benchmarks.task_scorer.build import agent_instruction_hashes
+    from retro.taskgen.methods.task_scorer.build import agent_instruction_hashes
 
     write_json(
         fixture.definer_agent,
@@ -1781,7 +1781,7 @@ def test_judge_mode_scorer_must_ship_its_declared_judge_files(tmp_path: Path) ->
         validate_scorer_package(package, PACKAGE_TASK_ID)
     assert "judge.agent_config" in excinfo.value.detail
 
-    from retro.benchmarks.task_scorer.build import instruction_text
+    from retro.taskgen.methods.task_scorer.build import instruction_text
 
     write_json(
         package / "judge-agent.json",

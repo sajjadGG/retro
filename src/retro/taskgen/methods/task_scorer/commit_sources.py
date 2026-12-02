@@ -20,11 +20,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ...catalog import Catalog, load_catalog
-from ...schema import NormalizedEvent, read_events
-from ...storage import Layout
-from ...utils import event_file_paths, event_text
-from . import git_state, sampling
+from ....catalog import Catalog, load_catalog
+from ....schema import NormalizedEvent, read_events
+from ....storage import Layout
+from ....utils import event_file_paths, event_text
+from ...common import git_state, sampling
 from .selection import SourceCandidate, SourceRejection
 
 COMMIT_SOURCE_KIND = "commit"
@@ -757,7 +757,7 @@ def select_commit_sources(
     link_sessions: bool = True,
 ) -> tuple[list[SourceCandidate], list[SourceRejection]]:
     """Mine every eligible commit from *repos* (default: catalog repositories)."""
-    from ...signals.store import load_signal_store
+    from ....signals.store import load_signal_store
 
     bounds = limits or CommitLimits()
     resolved_catalog = catalog if catalog is not None else load_catalog(layout)

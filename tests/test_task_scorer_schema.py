@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from retro.benchmarks.task_scorer import schema as ts
+from retro.taskgen.methods.task_scorer import schema as ts
 
 
 def _repo_anchor(**overrides):
