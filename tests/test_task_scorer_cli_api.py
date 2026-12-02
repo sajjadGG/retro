@@ -6,9 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import bundle, git_state, selection
-from retro.benchmarks.task_scorer.schema import ProjectEnvironment
 from retro.storage import Layout
+from retro.taskgen.common import git_state
+from retro.taskgen.methods.task_scorer import bundle, selection
+from retro.taskgen.methods.task_scorer.schema import ProjectEnvironment
 from tests.task_scorer_helpers import (
     install_session,
     make_repo,
@@ -334,7 +335,7 @@ def test_bundle_taskset_without_selected_only_selects_first(archive: Layout, rep
 def test_bundle_taskset_requires_a_selection_and_detects_drift(archive: Layout, repo, tmp_path):
     root, shas = repo
     _install(archive, root, shas)
-    with pytest.raises(bundle.BundleError, match="run 'retro benchmark taskset select"):
+    with pytest.raises(bundle.BundleError, match="run 'retro taskgen taskset select"):
         bundle.bundle_taskset(layout=archive, name="pilot", selected_only=True)
 
     environment_file = _environment_file(tmp_path, shas["base_sha"])

@@ -183,7 +183,7 @@ def sha256_json(value: Any) -> str:
 
 def write_json(path: Path, value: Any) -> None:
     """Write pretty, stable JSON atomically."""
-    from ...utils import atomic_write_text
+    from ....utils import atomic_write_text
 
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
@@ -1382,7 +1382,7 @@ def _require_exists(path: Path, label: str) -> None:
 
 
 def _persist_streams(run_dir: Path, label: str, outcome: CommandOutcome) -> None:
-    from ...utils import atomic_write_text
+    from ....utils import atomic_write_text
 
     safe = label.replace("/", "-")
     run_dir.mkdir(parents=True, exist_ok=True)

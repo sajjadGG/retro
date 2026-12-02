@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
-from ...utils import atomic_write_text
+from ....utils import atomic_write_text
 from .aggregate import validate_score_report
 from .bundle import (
     BUNDLE_REPORT_SCHEMA,
@@ -680,7 +680,7 @@ def coerce_lint_outcome(value: Any) -> LintOutcome:
     return LintOutcome(accepted=accepted_tasks, findings=_coerce_findings(findings))
 
 
-def resolve_lint_fn(module_name: str = "retro.benchmarks.task_scorer.task_lint") -> LintFn:
+def resolve_lint_fn(module_name: str = "retro.taskgen.methods.task_scorer.task_lint") -> LintFn:
     """Locate the foundation task lint, or explain exactly how to supply one."""
     try:
         module = importlib.import_module(module_name)
@@ -725,7 +725,7 @@ def _stable_callable_value(value: Any) -> Any:
 
 def _callable_fingerprint(value: Callable[..., Any] | None) -> dict[str, Any]:
     if value is None:
-        module_object = importlib.import_module("retro.benchmarks.task_scorer.task_lint")
+        module_object = importlib.import_module("retro.taskgen.methods.task_scorer.task_lint")
         target = next(
             (
                 candidate
@@ -736,7 +736,7 @@ def _callable_fingerprint(value: Callable[..., Any] | None) -> dict[str, Any]:
         )
         if target is None:
             raise BuildConfigurationError(
-                "retro.benchmarks.task_scorer.task_lint exposes no supported lint callable"
+                "retro.taskgen.methods.task_scorer.task_lint exposes no supported lint callable"
             )
     else:
         target = value
@@ -2020,7 +2020,7 @@ class _SourceContext:
 
 
 def _stage_selected(source_dir: Path, source_id: str) -> tuple[str, list[str]]:
-    """Confirm the source survived ``retro benchmark taskset select``."""
+    """Confirm the source survived ``retro taskgen taskset select``."""
     warnings: list[str] = []
     record_path = source_dir / "selection.json"
     if not record_path.is_file():
@@ -3561,7 +3561,7 @@ def _active_build_sources(paths: TasksetPaths) -> list[_BuildSource]:
     if report_path.is_symlink() or not report_path.is_file():
         raise BuildConfigurationError(
             f"active bundle report is missing at {report_path}; run "
-            f"'retro benchmark taskset bundle --name {paths.name}' first or pass source_ids"
+            f"'retro taskgen taskset bundle --name {paths.name}' first or pass source_ids"
         )
     try:
         payload = read_json(report_path, label="active bundle report")
@@ -3855,7 +3855,7 @@ __all__ = [
 
 
 # ---------------------------------------------------------------------------
-# CLI-facing entry point: retro benchmark taskset build
+# CLI-facing entry point: retro taskgen taskset build
 # ---------------------------------------------------------------------------
 
 
@@ -3869,11 +3869,11 @@ def resolve_taskset_paths(layout: Any, name: str) -> TasksetPaths:
             )
         return layout
     if layout is None:
-        from ...storage import default_layout
+        from ....storage import default_layout
 
         return TasksetPaths.from_layout(default_layout(), name)
     if isinstance(layout, (str, Path)):
-        from ...storage import Layout
+        from ....storage import Layout
 
         return TasksetPaths.from_layout(Layout(Path(layout)), name)
     return TasksetPaths.from_layout(layout, name)
@@ -3890,7 +3890,7 @@ def _require_agent(value: str | Path | None, flag: str) -> Path:
 
 @dataclass(frozen=True)
 class TasksetBuildSummary:
-    """Rich-renderable outcome of ``retro benchmark taskset build``."""
+    """Rich-renderable outcome of ``retro taskgen taskset build``."""
 
     name: str
     build_id: str
@@ -4025,7 +4025,7 @@ def build_taskset(
     auditor_timeout_seconds: float | None = None,
     scorer_timeout_seconds: float | None = None,
 ) -> TasksetBuildSummary:
-    """Run ``retro benchmark taskset build`` (spec sections 14.3 and 20).
+    """Run ``retro taskgen taskset build`` (spec sections 14.3 and 20).
 
     ``layout`` accepts a :class:`retro.storage.Layout`, an archive root path, or a
     prepared :class:`TasksetPaths`. The build id defaults to a content-addressed

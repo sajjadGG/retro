@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import bundle as bundle_mod
-from retro.benchmarks.task_scorer import selection, task_lint
-from retro.benchmarks.task_scorer.schema import (
+from retro.storage import Layout
+from retro.taskgen.methods.task_scorer import bundle as bundle_mod
+from retro.taskgen.methods.task_scorer import selection, task_lint
+from retro.taskgen.methods.task_scorer.schema import (
     ProjectEnvironment,
     SchemaError,
     TaskDefinitions,
     TaskLimits,
     compute_task_id,
 )
-from retro.storage import Layout
 from tests.task_scorer_helpers import (
     TASK_PROMPT as PROMPT,
 )

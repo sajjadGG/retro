@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer.episodes import (
+from retro.taskgen.common.git_state import snapshot_tree_sha
+from retro.taskgen.methods.task_scorer.episodes import (
     EpisodeError,
     export_episodes,
     materialize_episode,
@@ -15,9 +16,8 @@ from retro.benchmarks.task_scorer.episodes import (
     source_balanced_weights,
     verify_export,
 )
-from retro.benchmarks.task_scorer.ghostlab_cli import GhostlabTimeoutError
-from retro.benchmarks.task_scorer.git_state import snapshot_tree_sha
-from retro.benchmarks.task_scorer.suite import CurationPolicy, SuiteError, curate_taskset
+from retro.taskgen.methods.task_scorer.ghostlab_cli import GhostlabTimeoutError
+from retro.taskgen.methods.task_scorer.suite import CurationPolicy, SuiteError, curate_taskset
 from retro.utils import iter_jsonl
 from tests.task_scorer_harness import CHANGING_FEATURE, PRESERVING_FEATURE
 from tests.test_task_scorer_suite import PublishedFixture, make_published_fixture

@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from ...schema import BUILTIN_HOSTS, Host, NormalizedEvent
 from ...storage import Layout
 from ...utils import atomic_write_text, event_command_text, event_text, iter_jsonl
-from .schema import SchemaError, require_hex40
+from .contracts import SchemaError, require_hex40
 
 _HEX40_RE = re.compile(r"\b[0-9a-f]{40}\b")
 _SHORT_SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")

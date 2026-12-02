@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from ...utils import atomic_write_text, iter_jsonl
+from ....utils import atomic_write_text, iter_jsonl
 from .build import compute_scorer_package_hash, pack_directory, utc_now
 from .ghostlab_cli import (
     GhostlabCli,

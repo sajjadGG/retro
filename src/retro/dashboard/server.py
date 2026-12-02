@@ -16,18 +16,18 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from ..archive_health import require_archive_volume
-from ..benchmarks.task_scorer.build import utc_now
-from ..benchmarks.task_scorer.experiments import (
+from ..locking import LockUnavailableError
+from ..storage import Layout
+from ..taskgen.methods.task_scorer.build import utc_now
+from ..taskgen.methods.task_scorer.experiments import (
     cleanup_experiment,
     create_experiment,
     list_experiments,
     load_experiment,
     run_experiment,
 )
-from ..benchmarks.task_scorer.ghostlab_cli import GhostlabCli, GhostlabError, write_json
-from ..benchmarks.task_scorer.run import AgentSpec, TaskVerificationError, parse_seeds
-from ..locking import LockUnavailableError
-from ..storage import Layout
+from ..taskgen.methods.task_scorer.ghostlab_cli import GhostlabCli, GhostlabError, write_json
+from ..taskgen.methods.task_scorer.run import AgentSpec, TaskVerificationError, parse_seeds
 from .benchmarks import _text, project_experiment, read_benchmarks
 from .inspector import InspectionError, _json, inspect_grader, inspect_run
 from .publish import BUILDS_DIRNAME, CURRENT_LINK, PUBLISHED_LINKS, build_dashboard

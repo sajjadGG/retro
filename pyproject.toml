@@ -25,7 +25,7 @@ dev = [
 
 [project.scripts]
 retro = "retro.cli:app"
-retro-context = "retro.benchmarks.task_scorer.context_cli:main"
+retro-context = "retro.taskgen.methods.task_scorer.context_cli:main"
 
 [tool.retro.extensions]
 api-version = "1"
@@ -47,6 +47,12 @@ warn_return_any = false
 warn_unused_configs = true
 disallow_untyped_defs = false
 check_untyped_defs = true
+
+# typer>=0.29 pulls in pydantic, whose sources use 3.10+ syntax that mypy
+# rejects under python_version = 3.9.
+[[tool.mypy.overrides]]
+module = ["pydantic", "pydantic.*"]
+follow_imports = "skip"
 
 [tool.ruff]
 target-version = "py39"

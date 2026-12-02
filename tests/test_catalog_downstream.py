@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from retro.benchmarks.task_scorer.selection import select_source
 from retro.catalog import SessionRecord
 from retro.cli import _mine_targets
 from retro.memory_store import reindex
 from retro.schema import NormalizedEvent, RawRef, write_events
 from retro.storage import Layout
+from retro.taskgen.methods.task_scorer.selection import select_source
 
 
 def _record(key: str, *, excluded: bool) -> SessionRecord:

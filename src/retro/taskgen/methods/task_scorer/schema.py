@@ -19,6 +19,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from ...common.contracts import SchemaError, require_hex40
+
 SOURCE_BUNDLE_SCHEMA = "retro-source-bundle-v1"
 PROJECT_ENVIRONMENT_SCHEMA = "retro-project-environment-v1"
 TASK_DEFINITIONS_SCHEMA = "retro-task-definitions-v1"
@@ -135,16 +137,11 @@ MAX_TASKS_PER_SOURCE = 6
 WEIGHT_TOLERANCE = 1e-9
 MAX_UNSCORED_WEIGHT = 0.20
 
-_HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 _SHA256_REF_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _TASK_ID_RE = re.compile(r"^[0-9a-f]{20}$")
 _WS_RE = re.compile(r"\s+")
 _REQUIRED = object()
-
-
-class SchemaError(ValueError):
-    """Raised when a pipeline artifact violates its versioned contract."""
 
 
 # ---------------------------------------------------------------------------
@@ -312,12 +309,6 @@ def _argv_list(data: Mapping[str, Any], key: str, where: str) -> list[list[str]]
             argv.append(token)
         out.append(argv)
     return out
-
-
-def require_hex40(value: str, where: str) -> str:
-    if not _HEX40_RE.match(value):
-        raise SchemaError(f"{where} must be a 40-character lowercase hex object id, got {value!r}")
-    return value
 
 
 def require_sha256_hex(value: str, where: str) -> str:

@@ -13,8 +13,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from ...schema import read_events
-from . import git_state
+from ....schema import read_events
+from ...common import git_state
 from .schema import (
     ADJACENCY_OPERATORS,
     MAX_ADJACENT_PER_REPLAY,
@@ -385,7 +385,7 @@ def lint_candidate(
 class RequestLintOutcome:
     """Adapter shape for callers that hand the lint a single request object.
 
-    ``retro.benchmarks.task_scorer.build`` resolves this module's first
+    ``retro.taskgen.methods.task_scorer.build`` resolves this module's first
     ``lint_task_definitions`` entry point and calls it with a request describing
     the bundle and the raw TaskDefiner document, so accepted tasks are returned
     as plain mappings carrying their canonical ``task_id``.

@@ -25,15 +25,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ...archive_health import require_archive_volume
-from ...experiment_traces import (
+from ....archive_health import require_archive_volume
+from ....experiment_traces import (
     EXPERIMENT_TAG,
     EXPERIMENT_TAG_PREFIX,
     MAX_EXPERIMENT_ID_LENGTH,
     tag_experiment_prompt,
 )
-from ...locking import exclusive_lock
-from ...utils import atomic_write_text
+from ....locking import exclusive_lock
+from ....utils import atomic_write_text
+from ...common.git_state import GitError, materialize_tree, snapshot_tree_sha
 from .aggregate import (
     ATTEMPT_SCHEMA,
     SCORED_STATUS,
@@ -78,7 +79,6 @@ from .ghostlab_cli import (
     validate_scorer_run_attestation,
     write_json,
 )
-from .git_state import GitError, materialize_tree, snapshot_tree_sha
 from .schema import BenchmarkTask, ProjectEnvironment, SchemaError, ScorerManifest
 
 CANDIDATE_EXPORT_NAME = "candidate-state.tar.zst"
@@ -1671,7 +1671,7 @@ def _score_report_result(
 
 @dataclass(frozen=True)
 class RunConfig:
-    """Everything one ``retro benchmark taskset run`` invocation needs."""
+    """Everything one ``retro taskgen taskset run`` invocation needs."""
 
     ghostlab: GhostlabCli
     eval_id: str
@@ -2666,7 +2666,7 @@ __all__ = [
 
 
 # ---------------------------------------------------------------------------
-# CLI-facing entry points: retro benchmark taskset run|report
+# CLI-facing entry points: retro taskgen taskset run|report
 # ---------------------------------------------------------------------------
 
 
@@ -2732,7 +2732,7 @@ def _agent_rows(aggregate: BenchmarkAggregate) -> list[dict[str, Any]]:
 
 @dataclass(frozen=True)
 class TasksetRunSummary:
-    """Rich-renderable outcome of ``retro benchmark taskset run``."""
+    """Rich-renderable outcome of ``retro taskgen taskset run``."""
 
     name: str
     eval_id: str
@@ -2789,7 +2789,7 @@ class TasksetRunSummary:
 
 @dataclass(frozen=True)
 class TasksetReportSummary:
-    """Rich-renderable outcome of ``retro benchmark taskset report``."""
+    """Rich-renderable outcome of ``retro taskgen taskset report``."""
 
     name: str
     eval_id: str
@@ -2902,7 +2902,7 @@ def run_taskset(
     expected_agent_asset_hashes: Mapping[str, str] | None = None,
     on_attempt: Callable[[AttemptResult], None] | None = None,
 ) -> TasksetRunSummary:
-    """Run ``retro benchmark taskset run`` (spec sections 15 and 20).
+    """Run ``retro taskgen taskset run`` (spec sections 15 and 20).
 
     Attempts stay hash-addressed over task, prompt, environment, effective agent
     assets/settings, seed, base, scorer, and Ghostlab version. Only that complete
@@ -2997,7 +2997,7 @@ def report_taskset(
     token_budgets: Sequence[float] = (),
     wall_time_budgets_ms: Sequence[float] = (),
 ) -> TasksetReportSummary:
-    """Run ``retro benchmark taskset report`` (spec sections 16 and 20).
+    """Run ``retro taskgen taskset report`` (spec sections 16 and 20).
 
     ``eval_id`` accepts ``latest`` (or ``None``) and resolves to the newest eval
     directory; the recomputed aggregate is republished to ``results.json``.

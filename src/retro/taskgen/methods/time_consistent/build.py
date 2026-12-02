@@ -21,11 +21,11 @@ from itertools import islice
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, cast
 
-from ..locking import exclusive_lock
-from ..schema import BUILTIN_HOSTS, Host, NormalizedEvent, read_events
-from ..storage import Layout
-from ..utils import event_command_text, event_file_paths, event_text
-from .metrics import (
+from ....locking import exclusive_lock
+from ....schema import BUILTIN_HOSTS, Host, NormalizedEvent, read_events
+from ....storage import Layout
+from ....utils import event_command_text, event_file_paths, event_text
+from ...common.metrics import (
     FileLocalizationMetrics,
     aggregate_file_localization,
     file_localization_metrics,

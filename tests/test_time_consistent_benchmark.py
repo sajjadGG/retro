@@ -10,17 +10,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from retro.benchmarks import (
+from retro.schema import NormalizedEvent, RawRef, write_events
+from retro.storage import Layout
+from retro.taskgen import (
     PROMPT_LEVELS,
     build_time_consistent_benchmark,
     evaluate_time_consistent_benchmark,
     file_localization_metrics,
-    ghostlab_runner,
     parse_timestamp,
     run_ghostlab_benchmark,
 )
-from retro.schema import NormalizedEvent, RawRef, write_events
-from retro.storage import Layout
+from retro.taskgen.methods.time_consistent import ghostlab_runner
 
 
 def _git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:

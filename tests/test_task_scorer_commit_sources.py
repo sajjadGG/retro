@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import bundle as bundle_mod
-from retro.benchmarks.task_scorer import commit_sources, selection, task_lint
-from retro.benchmarks.task_scorer.schema import ProjectEnvironment, SourceBundleManifest
 from retro.schema import read_events
 from retro.storage import Layout
+from retro.taskgen.methods.task_scorer import bundle as bundle_mod
+from retro.taskgen.methods.task_scorer import commit_sources, selection, task_lint
+from retro.taskgen.methods.task_scorer.schema import ProjectEnvironment, SourceBundleManifest
 from retro.utils import event_text
 from tests.task_scorer_helpers import (
     event,
@@ -594,7 +594,7 @@ def test_cli_select_reports_yield_by_kind(archive: Layout, mined):
     result = CliRunner().invoke(
         app,
         [
-            "benchmark",
+            "taskgen",
             "taskset",
             "select",
             "--name",

@@ -67,11 +67,11 @@ The design is based on Retro commit `bc4a06d4f58fd8874828f33610417ec372dc0454` a
 - Raw Codex rollout plus `thread.json`, whose metadata includes `cwd`, `created_at`, `updated_at`, `git_branch`, and source rollout path.
 - Raw Claude transcript whose native events contain `cwd`.
 - A `Layout` abstraction for derived artifacts.
-- `src/retro/benchmarks/time_consistent.py`, which extracts post-cutoff user-goal
+- `src/retro/taskgen/methods/time_consistent/build.py`, which extracts post-cutoff user-goal
   episodes with successful file edits, emits three leakage-checked prompt levels,
   retains event provenance and rejection counts, publishes checksum-verified
   immutable artifacts, and evaluates hidden file-localization truth.
-- `src/retro/benchmarks/ghostlab_runner.py`, which materializes a pinned commit
+- `src/retro/taskgen/methods/time_consistent/ghostlab_runner.py`, which materializes a pinned commit
   without `.git`, runs each localization task in an independent Ghostlab
   OpenShell sandbox, restricts tools and network egress, fingerprints the run,
   and persists private diagnostics.
@@ -158,7 +158,7 @@ The creator side and evaluation side have different information boundaries:
 
 ### 5.1 Source eligibility
 
-`retro benchmark taskset select` accepts a rollout only when all of these hold:
+`retro taskgen taskset select` accepts a rollout only when all of these hold:
 
 ```text
 normalized events exist
@@ -1034,7 +1034,7 @@ The AUT receives only `public/`. The scoring job receives `public/task.json`, th
 
 The benchmark must not overload Ghostlab's conversational `ScenarioConfig`, and
 it must not fork the read-only localization logic in
-`src/retro/benchmarks/ghostlab_runner.py`. Generalize the same
+`src/retro/taskgen/methods/time_consistent/ghostlab_runner.py`. Generalize the same
 `RunnerConfig`/`create_runner`/OpenShell path behind two public Ghostlab commands.
 The current runner proves one-turn isolated execution works; the missing
 primitive is exporting state before `runner.close()` deletes the sandbox.
@@ -1192,7 +1192,7 @@ not copy that private-module coupling into this task/scorer pipeline.
 ### 14.1 Modules
 
 ```text
-src/retro/benchmarks/task_scorer/
+src/retro/taskgen/methods/task_scorer/
   __init__.py
   schema.py          # SourceBundle, TaskDefinition, ScorerPackage, ScoreReport
   git_state.py       # cwd resolution, start/end capture, worktree materialization
@@ -1232,16 +1232,16 @@ mutates `raw/` or `normalized/`.
 ### 14.3 CLI
 
 ```bash
-retro benchmark taskset select \
+retro taskgen taskset select \
   --name personal-git-v1 \
   --host codex \
   --session-file sessions.txt
 
-retro benchmark taskset bundle \
+retro taskgen taskset bundle \
   --name personal-git-v1 \
   --selected-only
 
-retro benchmark taskset build \
+retro taskgen taskset build \
   --name personal-git-v1 \
   --ghostlab-bin /path/to/ghostlab \
   --task-definer-agent agents/task-definer.json \
@@ -1249,19 +1249,19 @@ retro benchmark taskset build \
   --scorer-auditor-agent agents/scorer-auditor.json \
   --adjacent-per-replay 0
 
-retro benchmark taskset run \
+retro taskgen taskset run \
   --name personal-git-v1 \
   --agent candidate-agents/codex.json \
   --seeds 0,1,2 \
   --ghostlab-bin /path/to/ghostlab
 
-retro benchmark taskset report \
+retro taskgen taskset report \
   --name personal-git-v1 \
   --eval <eval-id>
 ```
 
 Register a `taskset_app` under the existing `benchmark_app`. Do not repurpose
-the existing `retro benchmark build|run|evaluate` commands; they are the public
+the existing `retro taskgen build|run|evaluate` commands; they are the public
 time-consistent file-localization benchmark.
 
 `build` is a resumable state machine:
@@ -1502,15 +1502,15 @@ V1 is useful after step 7. Do not block exact replay tasks on adjacent generatio
 The feature is complete when this command sequence works on at least 20 real Git-backed rollouts from at least two projects:
 
 ```bash
-retro benchmark taskset select --name pilot --session-file sessions.txt
-retro benchmark taskset bundle --name pilot --selected-only
-retro benchmark taskset build --name pilot --ghostlab-bin ghostlab \
+retro taskgen taskset select --name pilot --session-file sessions.txt
+retro taskgen taskset bundle --name pilot --selected-only
+retro taskgen taskset build --name pilot --ghostlab-bin ghostlab \
   --task-definer-agent agents/task-definer.json \
   --scorer-builder-agent agents/scorer-builder.json \
   --scorer-auditor-agent agents/scorer-auditor.json
-retro benchmark taskset run --name pilot --agent candidate-agents/a.json --seeds 0,1,2
-retro benchmark taskset run --name pilot --agent candidate-agents/b.json --seeds 0,1,2
-retro benchmark taskset report --name pilot --eval latest
+retro taskgen taskset run --name pilot --agent candidate-agents/a.json --seeds 0,1,2
+retro taskgen taskset run --name pilot --agent candidate-agents/b.json --seeds 0,1,2
+retro taskgen taskset report --name pilot --eval latest
 ```
 
 And all of the following are true:

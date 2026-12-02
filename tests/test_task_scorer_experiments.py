@@ -9,8 +9,10 @@ from typing import Any
 
 import pytest
 
-from retro.benchmarks.task_scorer import experiments
-from retro.benchmarks.task_scorer.experiments import (
+from retro.locking import LockUnavailableError, exclusive_lock
+from retro.storage import Layout
+from retro.taskgen.methods.task_scorer import experiments
+from retro.taskgen.methods.task_scorer.experiments import (
     EXPERIMENT_JOB_ARTIFACTS,
     ExperimentError,
     cleanup_experiment,
@@ -19,11 +21,9 @@ from retro.benchmarks.task_scorer.experiments import (
     load_experiment,
     run_experiment,
 )
-from retro.benchmarks.task_scorer.ghostlab_cli import sha256_file, sha256_json, write_json
-from retro.benchmarks.task_scorer.run import AgentSpec
-from retro.benchmarks.task_scorer.suite import CuratedSuite, curate_taskset
-from retro.locking import LockUnavailableError, exclusive_lock
-from retro.storage import Layout
+from retro.taskgen.methods.task_scorer.ghostlab_cli import sha256_file, sha256_json, write_json
+from retro.taskgen.methods.task_scorer.run import AgentSpec
+from retro.taskgen.methods.task_scorer.suite import CuratedSuite, curate_taskset
 from tests.test_task_scorer_suite import PublishedFixture, make_published_fixture
 
 

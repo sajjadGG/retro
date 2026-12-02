@@ -743,7 +743,7 @@ Import it in `mining/methods/__init__.py`. `retro methods` and `--method` pick i
 
 ## Time-consistent benchmarks
 
-`retro benchmark` implements the construction and evaluation protocol from
+`retro taskgen` implements the construction and evaluation protocol from
 [A Time-Consistent Benchmark for Repository-Level Software Engineering
 Evaluation](https://arxiv.org/abs/2603.26137), adapted to private rollout data.
 The paper creates tasks from pull requests merged after a cutoff. Retro uses a
@@ -780,22 +780,22 @@ IDs are immutable; choose a new ID rather than overwriting an earlier result.
 
 ```bash
 # Build tasks from all matching captured hosts for one local repository.
-retro benchmark build cortex-20260601-v1 \
+retro taskgen build cortex-20260601-v1 \
   --project /path/to/repository \
   --cutoff 2026-06-01T00:00:00Z \
   --end 2026-08-01T00:00:00Z \
   --host '*'
 
 # Inventory benchmark versions.
-retro benchmark list
+retro taskgen list
 
 # Score a model or agent run.
-retro benchmark evaluate cortex-20260601-v1 predictions.jsonl \
+retro taskgen evaluate cortex-20260601-v1 predictions.jsonl \
   --run-id baseline-contextual-v1
 
 # Score the generated diagnostic derived from the captured agent's pre-edit
 # inspection events. This is not a generated-prompt baseline.
-retro benchmark evaluate cortex-20260601-v1 \
+retro taskgen evaluate cortex-20260601-v1 \
   "/path/to/rollout-memory/benchmarks/cortex-20260601-v1/private/historical-localization-predictions.jsonl" \
   --run-id historical-observed-v1
 ```
@@ -833,7 +833,7 @@ Run one fresh OpenShell sandbox per benchmark task:
 ```bash
 export COPILOT_GITHUB_TOKEN=...
 
-retro benchmark run cortex-20260601-v1 \
+retro taskgen run cortex-20260601-v1 \
   --model mai-code-1.1-flash \
   --prompt-level contextual \
   --run-id mai-ghostlab-contextual-v1 \
@@ -864,7 +864,7 @@ from Retro's process environment afterward and never included in run metadata.
 
 ### Build implementation tasks with hidden scorers
 
-`retro benchmark taskset` is separate from the file-localization benchmark
+`retro taskgen taskset` is separate from the file-localization benchmark
 above. It turns a Git-backed rollout with an exact clean base and durable
 accepted outcome into a single-message implementation task, a hidden executable
 scorer, and numeric `[0, 1]` results.
@@ -893,30 +893,30 @@ Construct and run a taskset through Ghostlab's public artifact and scorer
 commands:
 
 ```bash
-retro benchmark taskset select \
+retro taskgen taskset select \
   --name personal-git-v1 \
   --host codex \
   --session-file sessions.txt \
   --environment-config /outside/repo/retro-environment.json
 
-retro benchmark taskset bundle \
+retro taskgen taskset bundle \
   --name personal-git-v1 \
   --selected-only
 
-retro benchmark taskset build \
+retro taskgen taskset build \
   --name personal-git-v1 \
   --ghostlab-bin /path/to/ghostlab \
   --task-definer-agent agents/task-definer.json \
   --scorer-builder-agent agents/scorer-builder.json \
   --scorer-auditor-agent agents/scorer-auditor.json
 
-retro benchmark taskset run \
+retro taskgen taskset run \
   --name personal-git-v1 \
   --agent candidate-agents/codex.json \
   --seeds 0,1,2 \
   --ghostlab-bin /path/to/ghostlab
 
-retro benchmark taskset report \
+retro taskgen taskset report \
   --name personal-git-v1 \
   --eval latest
 ```
@@ -925,7 +925,7 @@ Historical sessions without exact clean-start proof have a separate, opt-in
 lane:
 
 ```bash
-retro benchmark taskset select \
+retro taskgen taskset select \
   --name reconstructed-v1 \
   --session-file sessions.txt \
   --allow-reconstruction \
@@ -965,7 +965,7 @@ commits from the repositories Retro already saw in your catalog, or from the
 repeatable `--commit-repo`:
 
 ```bash
-retro benchmark taskset select \
+retro taskgen taskset select \
   --name personal-git-v1 \
   --sources both \
   --commit-window-days 180 \
@@ -1011,11 +1011,11 @@ training data:
 
 ```bash
 # Default: exact-provenance, deterministic, evaluation-only release.
-retro benchmark taskset curate --name personal-git-v1 --suite release-v1
+retro taskgen taskset curate --name personal-git-v1 --suite release-v1
 
-retro benchmark taskset run --name personal-git-v1 --suite release-v1 \
+retro taskgen taskset run --name personal-git-v1 --suite release-v1 \
   --agent candidate-agents/codex.json --seeds 0,1,2 --eval heldout-v1
-retro benchmark taskset run --name personal-git-v1 --suite release-v1 \
+retro taskgen taskset run --name personal-git-v1 --suite release-v1 \
   --agent candidate-agents/custom-script.json --seeds 0,1,2 --eval heldout-v1
 ```
 
@@ -1031,11 +1031,11 @@ the original Git evidence is still required and raw captures are not changed.
 For a suite with a populated training split:
 
 ```bash
-retro benchmark taskset export --name personal-git-v1 --suite training-v1 \
+retro taskgen taskset export --name personal-git-v1 --suite training-v1 \
   --split train --out /path/to/train-export --include-rewards
-retro benchmark taskset reset --name personal-git-v1 --suite training-v1 \
+retro taskgen taskset reset --name personal-git-v1 --suite training-v1 \
   --task-id <id> --out /path/to/episode-1
-retro benchmark taskset reward --name personal-git-v1 --suite training-v1 \
+retro taskgen taskset reward --name personal-git-v1 --suite training-v1 \
   --task-id <id> --candidate /path/to/candidate-state.tar.zst \
   --out /path/to/reward-1 --ghostlab-bin /path/to/ghostlab
 ```

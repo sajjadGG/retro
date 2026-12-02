@@ -7,9 +7,9 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from retro.benchmarks.task_scorer.suite import CurationPolicy, curate_taskset
 from retro.catalog import Catalog, SessionRecord
 from retro.cli import app
+from retro.taskgen.methods.task_scorer.suite import CurationPolicy, curate_taskset
 from tests.test_task_scorer_suite import make_published_fixture
 
 runner = CliRunner()

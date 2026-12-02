@@ -6,16 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer.build import build_taskset
-from retro.benchmarks.task_scorer.bundle import bundle_taskset
-from retro.benchmarks.task_scorer.run import report_taskset, run_taskset
-from retro.benchmarks.task_scorer.schema import (
+from retro.schema import NormalizedEvent, RawRef, write_events
+from retro.storage import Layout
+from retro.taskgen.methods.task_scorer.build import build_taskset
+from retro.taskgen.methods.task_scorer.bundle import bundle_taskset
+from retro.taskgen.methods.task_scorer.run import report_taskset, run_taskset
+from retro.taskgen.methods.task_scorer.schema import (
     ProjectEnvironment,
     compute_task_id,
 )
-from retro.benchmarks.task_scorer.selection import select_taskset
-from retro.schema import NormalizedEvent, RawRef, write_events
-from retro.storage import Layout
+from retro.taskgen.methods.task_scorer.selection import select_taskset
 from tests.task_scorer_harness import (
     BASE_LEGACY,
     CHANGING_FEATURE,

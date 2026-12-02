@@ -1226,7 +1226,7 @@ Every derived artifact should carry event, task, commit, and environment provena
 
 ### 23.1 Implemented time-consistent localization slice
 
-[time_consistent.py](../../src/retro/benchmarks/time_consistent.py) implements the narrower construction
+[time_consistent.py](../../src/retro/taskgen/methods/time_consistent/build.py) implements the narrower construction
 and evaluation protocol from reference [4]. It deliberately replaces the
 earlier provisional profile contract where the paper requires a stricter one:
 

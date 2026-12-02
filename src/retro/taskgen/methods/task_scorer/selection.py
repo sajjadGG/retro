@@ -1,6 +1,6 @@
 """Source eligibility and explicit rejection records.
 
-``retro benchmark taskset select`` accepts a rollout only when every §5.1
+``retro taskgen taskset select`` accepts a rollout only when every §5.1
 condition holds. Each failed condition produces a stable rejection code so that
 yield is itself a measurable pipeline metric.
 """
@@ -14,11 +14,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from ...catalog import Catalog, load_catalog
-from ...schema import BUILTIN_HOSTS, Host, NormalizedEvent, read_events
-from ...storage import Layout
-from ...utils import atomic_write_text
-from . import git_state, reconstruction, sampling
+from ....catalog import Catalog, load_catalog
+from ....schema import BUILTIN_HOSTS, Host, NormalizedEvent, read_events
+from ....storage import Layout
+from ....utils import atomic_write_text
+from ...common import git_state, reconstruction, sampling
 from .schema import ProjectEnvironment, RepoAnchor, SchemaError, require_rejection_code
 
 SELECTION_SCHEMA = "retro-taskset-selection-v1"
@@ -516,7 +516,7 @@ def select_source(
 
 
 def _signal_store(layout: Layout) -> Any:
-    from ...signals.store import load_signal_store
+    from ....signals.store import load_signal_store
 
     try:
         return load_signal_store(layout)
@@ -911,7 +911,7 @@ def load_environment_contract(path: Path) -> EnvironmentContract:
 
 @dataclass(frozen=True)
 class TasksetSelection:
-    """Result of ``retro benchmark taskset select --name <name>``."""
+    """Result of ``retro taskgen taskset select --name <name>``."""
 
     name: str
     result: SelectionResult

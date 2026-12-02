@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from retro.benchmarks.task_scorer import selection
-from retro.benchmarks.task_scorer.schema import ProjectEnvironment
 from retro.storage import Layout
+from retro.taskgen.methods.task_scorer import selection
+from retro.taskgen.methods.task_scorer.schema import ProjectEnvironment
 from tests.task_scorer_helpers import (
     event,
     git,

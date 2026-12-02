@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from . import git_state
+from ...common import git_state
 from .schema import PROJECT_ENVIRONMENT_SCHEMA, ProjectEnvironment, content_sha256
 
 EXPLICIT_ENVIRONMENT_CONFIG_SCHEMA = "retro-environment-config-v1"

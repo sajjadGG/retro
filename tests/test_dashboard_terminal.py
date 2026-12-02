@@ -2,12 +2,27 @@
 from __future__ import annotations
 
 import io
+from datetime import datetime, timezone
 
+import pytest
 from rich.console import Console
 
+from retro.dashboard import terminal
 from retro.dashboard.terminal import ViewState, run_terminal_dashboard, selected_rows, show_detail
 from retro.storage import Layout
 from tests.dashboard_helpers import archive, empty_archive, inputs  # noqa: F401
+
+
+class _FixtureClock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 10, 10, tzinfo=timezone.utc).astimezone(tz)
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock(monkeypatch):
+    """The fixture archive's sessions must stay inside the default 30-day range."""
+    monkeypatch.setattr(terminal, "datetime", _FixtureClock)
 
 
 def render(layout: Layout, *, interactive=False, input_text: str = "") -> str:

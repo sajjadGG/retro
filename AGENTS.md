@@ -37,6 +37,7 @@ Key packages under `src/retro/`:
 | `catalog/` | Session catalog: client/interactive/subagent detection, Git-based project consolidation, `#retro:` markers, `.retroignore`, rules, annotations, exclusion |
 | `signals/` | Single-pass `SessionProfile`, registered signals with metadata, incremental store, token/cost accounting, aggregation helpers |
 | `mining/` | Methods that extract reusable memory candidates from normalized events |
+| `taskgen/` | Task generation `T(D_t)`: `TraceDataset` (D_t), method registry (T), shared helpers in `common/`, built-in methods in `methods/` (see `taskgen/README.md`) |
 | `renderer.py` | Markdown transcript renderer |
 | `dashboard/` | Static dashboard over `catalog/` + `signals/` (readers, fact table, shard writers, atomic publish, terminal view, assets) |
 | `cli.py` | Typer CLI entry point |
@@ -89,7 +90,7 @@ python3 -m venv .venv
 - **`raw/` is immutable.** Re-imports refuse to overwrite unless `--force` is passed.
 - **Unknown events are preserved, not dropped.** Importers emit `event_type="unknown"` with the original payload so nothing is silently lost.
 - **Everything is evidence-linked.** Signal readings and mined memories carry `event_id` references back to source events.
-- **Excluded sessions stay out of analysis.** Signals, rendering, mining, memory, benchmarks, and dashboards consult the catalog (`retro.catalog.load_catalog`) and skip `excluded` records; never re-implement ignore logic locally.
+- **Excluded sessions stay out of analysis.** Signals, rendering, mining, memory, taskgen, and dashboards consult the catalog (`retro.catalog.load_catalog`) and skip `excluded` records; never re-implement ignore logic locally.
 - **Read payloads through accessors.** Normalized payloads keep host-native keys only; use `event_text`, `event_tool_input`, and `event_tool_output` from `utils.py` instead of hard-coded keys.
 - **The default archive is per-user, not cwd-local.** Resolve paths through `config.py` / `default_layout()` and keep tests isolated with `RETRO_DATA_DIR`.
 - **Archive publication is atomic.** Migration, sync, signal, normalized-event, and dashboard writes must stage and replace rather than expose partial files.
@@ -131,6 +132,13 @@ python3 -m venv .venv
 1. Built-in rules live in `catalog/rules.py`; user rules live in the per-user config (`retro rules add`).
 2. Rules only tag sessions; the `exclude_tags` setting decides what is excluded.
 3. Add tests in `tests/test_catalog*.py`, including a `retro rules test` dry run.
+
+### Adding a taskgen method
+
+1. Create `taskgen/methods/your_method/method.py` with `@register_taskgen(name, description=..., purpose=..., scorer=...)`.
+2. Consume traces only through `TraceDataset`; write only under `out_dir`.
+3. Import it in `taskgen/methods/__init__.py`; promote helpers to `taskgen/common/` once a second method needs them.
+4. Add tests under `tests/test_taskgen_*.py`.
 
 ### Adding a new mining method
 

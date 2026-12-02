@@ -9,13 +9,14 @@ from typing import Any
 
 import pytest
 
-from retro.benchmarks.task_scorer.build import (
+from retro.locking import LockUnavailableError, exclusive_lock
+from retro.taskgen.methods.task_scorer.build import (
     BuildConfig,
     TasksetPaths,
     build_sources,
     compute_task_id,
 )
-from retro.benchmarks.task_scorer.ghostlab_cli import (
+from retro.taskgen.methods.task_scorer.ghostlab_cli import (
     CommandOutcome,
     GhostlabCli,
     GhostlabContractError,
@@ -23,7 +24,7 @@ from retro.benchmarks.task_scorer.ghostlab_cli import (
     sha256_json,
     sha256_text,
 )
-from retro.benchmarks.task_scorer.run import (
+from retro.taskgen.methods.task_scorer.run import (
     AgentSpec,
     RunConfig,
     TaskVerificationError,
@@ -33,8 +34,7 @@ from retro.benchmarks.task_scorer.run import (
     task_source_index,
     verify_published_task,
 )
-from retro.benchmarks.task_scorer.schema import ATTEMPT_STATUSES, BenchmarkAttempt
-from retro.locking import LockUnavailableError, exclusive_lock
+from retro.taskgen.methods.task_scorer.schema import ATTEMPT_STATUSES, BenchmarkAttempt
 from tests.task_scorer_harness import (
     BASE_TREE,
     TASK_PROMPT,
@@ -1565,7 +1565,7 @@ def test_candidate_artifacts_never_contain_oracle_material(published: _Published
 
 
 def test_seed_parsing_and_eval_id_helpers(published: _Published) -> None:
-    from retro.benchmarks.task_scorer.run import (
+    from retro.taskgen.methods.task_scorer.run import (
         default_eval_id,
         list_evals,
         parse_seeds,

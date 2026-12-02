@@ -7,7 +7,8 @@ from typing import Any
 
 import pytest
 
-from retro.benchmarks.task_scorer.build import (
+from retro.storage import Layout
+from retro.taskgen.methods.task_scorer.build import (
     BuildConfigurationError,
     TasksetBuildSummary,
     TasksetPaths,
@@ -15,8 +16,8 @@ from retro.benchmarks.task_scorer.build import (
     compute_task_id,
     resolve_taskset_paths,
 )
-from retro.benchmarks.task_scorer.ghostlab_cli import GhostlabCli
-from retro.benchmarks.task_scorer.run import (
+from retro.taskgen.methods.task_scorer.ghostlab_cli import GhostlabCli
+from retro.taskgen.methods.task_scorer.run import (
     TasksetReportSummary,
     TasksetRunSummary,
     TaskVerificationError,
@@ -24,7 +25,6 @@ from retro.benchmarks.task_scorer.run import (
     resolve_run_eval_id,
     run_taskset,
 )
-from retro.storage import Layout
 from tests.task_scorer_harness import (
     BASE_TREE,
     TASK_PROMPT,
