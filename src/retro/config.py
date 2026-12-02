@@ -15,7 +15,6 @@ from .utils import atomic_write_text
 
 CONFIG_PATH_ENV = "RETRO_CONFIG_PATH"
 ROOT_ENV = "RETRO_ROOT"
-LEGACY_ROOT_ENV = "RETRO_ARTIFACT_ROOT"
 DASHBOARD_ENV = "RETRO_DASHBOARD_DIR"
 
 TAG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$")
@@ -249,10 +248,9 @@ def validate_rule_spec(rule: Any, *, where: str = "rule") -> dict[str, Any]:
 def resolve_archive_root(explicit: Path | str | None = None) -> Path:
     if explicit is not None:
         return Path(explicit).expanduser().resolve()
-    for env_name in (ROOT_ENV, LEGACY_ROOT_ENV):
-        value = os.environ.get(env_name)
-        if value:
-            return Path(value).expanduser().resolve()
+    value = os.environ.get(ROOT_ENV)
+    if value:
+        return Path(value).expanduser().resolve()
     return Path(load_config().archive_root).expanduser().resolve()
 
 

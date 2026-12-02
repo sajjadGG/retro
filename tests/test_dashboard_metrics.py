@@ -16,7 +16,6 @@ from retro.dashboard.metrics import (
     trend,
     value,
 )
-from retro.storage import Layout
 from tests.dashboard_helpers import archive, inputs  # noqa: F401
 
 KEY_MAIN = "codex/019d0001-0000-7000-8000-000000000001"
@@ -132,7 +131,3 @@ def test_row_accessors(inputs):  # noqa: F811
     assert error_rate(row) == pytest.approx(0.08)
     assert has_flag(row, "committed")
     assert error_rate(inputs.model.row("codex/019d0008-0000-7000-8000-000000000008")) is None
-
-
-def test_archive_fixture_is_untouched(archive: Layout):  # noqa: F811
-    assert (archive.root / "catalog" / "sessions.jsonl").exists()

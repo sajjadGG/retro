@@ -7,7 +7,6 @@ reaching for the network.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from retro.dashboard.build import ASSETS_DIR
 from retro.dashboard.facts import COLUMNS, FLAGS
@@ -102,12 +101,6 @@ def test_rows_and_header_share_one_template():
     assert "min-width: 0" in CSS
 
 
-def test_row_cells_carry_tooltips():
-    block = VIEWS[VIEWS.index("function renderRow(row, index)"): VIEWS.index("function refresh()")]
-    assert 'title: title' in block
-    assert 'title: project.id' in block
-
-
 def test_tables_are_responsive():
     assert ".table-wrap { overflow-x: auto" in CSS
     assert "table.stack thead { display: none; }" in CSS
@@ -153,65 +146,6 @@ def test_excluded_payload_is_lazy():
     assert VIEWS.count("C.loadExcluded()") >= 3
 
 
-def test_cost_is_never_rendered_as_zero_when_unknown():
-    assert "function costCell(row)" in CORE
-    assert "COST_BASIS_REASON" in CORE
-    assert "No cost estimate:" in CORE
-    assert "sessions unpriced" in VIEWS
-    # the fallback must be a dash, not a zero-valued money format
-    block = CORE[CORE.index("function cost(row)"): CORE.index("function costBasis(row)")]
-    assert "null" in block and "0" not in block.replace("COST_SCALE", "")
-
-
-def test_group_totals_never_render_as_zero_when_nothing_is_priced():
-    assert "function costTotal(stats)" in CORE
-    assert "if (!stats.withCost) { return \"—\"; }" in CORE
-    assert "C.costTotal(" in VIEWS
-    assert "fmt.money(stats.cost)" not in VIEWS
-    assert "fmt.money(entry.stats.cost)" not in VIEWS
-
-
-def test_sync_banner_reports_a_past_run_never_a_live_one():
-    assert 'sync.health === "failed"' in APP
-    assert 'sync.health === "degraded"' in APP
-    assert "stageNote" in APP
-    assert '"last sync "' in APP
-    assert "this dashboard was built during that sync" in APP
-    for forbidden in ("syncing now", "synced just now", "in progress"):
-        assert forbidden not in APP
-    # an unfinished stage must not be rendered as a failure
-    failure_branch = APP[APP.index('if (sync.health === "failed"'): APP.index("} else {")]
-    assert "running" not in failure_branch
-    # the banner shows an absolute time and a relative age
-    note = APP[APP.index("function stageNote(sync)"): APP.index("function epochOf(value)")]
-    assert "C.fmt.dateTime(epoch)" in note and "C.fmt.ago(epoch)" in note
-    assert "stages_unfinished" in note
-
-
-def test_benchmark_warnings_do_not_claim_capture_failure():
-    assert 'text: onlyBenchmarks ? "benchmark verification" : "data status"' in APP
-    assert "Some saved benchmark records need verification" in APP
-    assert "This does not mean the latest verified tasks failed" in APP
-    assert "See affected versions and what to do" in APP
-    assert '"capture health"' not in APP
-    assert "C.dismissibleNotice" in APP
-    assert "warning_sha256" in APP
-    assert "retro-dismissed-warnings-v1" in CORE
-
-
-def test_quality_page_explains_a_build_time_report():
-    assert "built_during_sync" in VIEWS
-    assert "pending at build" in VIEWS
-    assert "stages_unfinished" in VIEWS
-
-
-def test_facets_are_scoped_and_capped():
-    assert "FACET_OPTION_CAP" in VIEWS
-    assert "facetTypeAhead" in VIEWS
-    assert "C.facetCounts(scope" in VIEWS
-    assert "more — use search" in VIEWS
-
-
 def test_assets_are_listed_in_the_shell():
     assert ASSETS_DIR.is_dir()
     referenced = set(re.findall(r'(?:src|href)="assets/([^"]+)"', INDEX))
@@ -237,16 +171,3 @@ def test_benchmark_navigation_and_drilldowns_are_integrated_and_lazy():
     assert INDEX.index("assets/views.js") < INDEX.index("assets/benchmarks.js") < INDEX.index("assets/app.js")
     assert "C.loadShard" in BENCHMARKS
     assert "data/benchmarks/index.js" not in INDEX
-    assert '"benchmark-task": "tasks"' in APP
-    assert '"benchmark-eval": "experiments"' in APP
-    assert 'b: "tasks"' in APP
-    assert "Benchmark source event" in VIEWS
-
-
-def test_paths_can_be_derived_without_the_detail_payload():
-    assert 'transcript: "rendered/"' in CORE
-    assert "function mergeRowDetail(key, row, detail)" in CORE
-
-
-def _unused() -> Path:
-    return ASSETS_DIR

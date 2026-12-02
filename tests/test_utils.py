@@ -24,35 +24,17 @@ def _ev(actor="user", event_type="message", payload=None, summary=""):
     )
 
 
-def test_event_text_prefers_text_key():
+def test_event_text_resolution():
     assert event_text(_ev(payload={"text": "hello"})) == "hello"
-
-
-def test_event_text_falls_back_to_summary():
     assert event_text(_ev(summary="fallback")) == "fallback"
-
-
-def test_event_text_handles_non_string_raw_content():
-    ev = _ev(payload={"raw_content": {"key": "val"}})
-    result = event_text(ev)
-    assert "key" in result
-    parsed = json.loads(result)
-    assert parsed == {"key": "val"}
-
-
-def test_event_text_handles_string_raw_content():
     assert event_text(_ev(payload={"raw_content": "raw"})) == "raw"
+    assert json.loads(event_text(_ev(payload={"raw_content": {"key": "val"}}))) == {"key": "val"}
 
 
-def test_truncate():
+def test_truncate_helpers():
     assert truncate("short", 100) == "short"
     assert len(truncate("a" * 200, 50)) == 50
-
-
-def test_truncate_summary_flattens_newlines():
-    result = truncate_summary("line1\nline2\nline3", 200)
-    assert "\n" not in result
-    assert "line1 line2 line3" == result
+    assert truncate_summary("line1\nline2\nline3", 200) == "line1 line2 line3"
 
 
 def test_iter_messages_filters_by_actor():

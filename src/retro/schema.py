@@ -1,7 +1,6 @@
 """Normalized event schema shared by all host importers.
 
-The wire format intentionally mirrors the JSON shape in
-`specs/full_rollout_capture_feature_spec.md` so that downstream tools can
+The JSONL wire format is intentionally self-describing so downstream tools can
 consume it without consulting Python.
 """
 from __future__ import annotations

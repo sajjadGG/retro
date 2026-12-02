@@ -71,5 +71,3 @@ retro taskgen traces [filters] [--json]   # inspect D_t
 retro taskgen build|evaluate|run|list     # time-consistent method
 retro taskgen taskset ...                 # task-scorer pipeline
 ```
-
-`retro benchmark ...` is a hidden, deprecated alias of `retro taskgen ...`.

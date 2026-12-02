@@ -124,8 +124,7 @@ python3 -m venv .venv
 
 1. Derive any new facts once in `signals/profile.py` (`SessionProfile`), not inside the signal.
 2. Write the signal in `signals/definitions.py` with `@register(...)` metadata (category, kind, unit, polarity, method, version).
-3. Document the algorithm and its validation in `specs/rollout_signals_spec.md`.
-4. Add a test in `tests/test_signals.py`.
+3. Add a test in `tests/test_signals.py`.
 
 ### Adding a catalog rule
 
@@ -158,13 +157,10 @@ python3 -m venv .venv
 
 ## Specs
 
-Design documents live in `specs/`. Read these for deeper context:
+Active design and research specs live in `specs/`:
 
-- `full_rollout_capture_feature_spec.md` — the capture contract
-- `rollout_catalog_spec.md` — session catalog, ignore rules, markers, and project consolidation
-- `rollout_signals_spec.md` — signal taxonomy and aggregation
-- `rollout_mining_methods.md` — mining method catalog
-- `rollout_dashboard_spec.md` — dashboard design
-- `ccusage_comparison_spec.md` — how retro compares to ccusage
-- `source_extension_api_spec.md` — source adapter API, staging, and compatibility
-- `learning/rollout_task_scorer_pipeline_spec.md` — Git-backed rollout-to-task, scorer, and Ghostlab execution contract
+- `memory_storage_backend_spec.md` — SQLite memory index over flat files (partially implemented)
+- `self_evolving_memory_generation_spec.md` — self-evolving memory generation lifecycle (partially implemented)
+- `learning/trajectory_environment_releases.md` — trajectory-derived environment releases and future RL/validity work
+- `learning/experience_learning_algorithm.md` — research design for experience learning from rollouts
+- `learning/user_task_distribution_benchmark.md` — research design for user task distribution benchmarking

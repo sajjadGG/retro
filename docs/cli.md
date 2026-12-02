@@ -87,7 +87,7 @@ persist in `projects.aliases`; renames persist in `projects.names`.
 
 ```bash
 retro signal list [--category usage|activity|outcome|friction|efficiency|collaboration|risk|quality|work] [--describe]
-retro signal run [--host <host>] [--session-id <id,id>] [--force] [--include-scratch]
+retro signal run [--host <host>] [--session-id <id,id>] [--force]
 retro signal summary [--signal <id,id>] [--json]
 retro signal show claude <session-id>
 retro signal show codex <thread-id>

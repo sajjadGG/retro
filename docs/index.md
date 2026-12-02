@@ -39,11 +39,10 @@ Each stage reads from disk and can be re-run independently. Flat files remain ca
 
 ## Source Documents
 
-The detailed design specs remain in the repository:
+Active design and research specs remain in the repository:
 
-- [`full_rollout_capture_feature_spec.md`](https://github.com/sajjadGG/retro/blob/main/specs/full_rollout_capture_feature_spec.md)
-- [`rollout_signals_spec.md`](https://github.com/sajjadGG/retro/blob/main/specs/rollout_signals_spec.md)
-- [`rollout_mining_methods.md`](https://github.com/sajjadGG/retro/blob/main/specs/rollout_mining_methods.md)
 - [`memory_storage_backend_spec.md`](https://github.com/sajjadGG/retro/blob/main/specs/memory_storage_backend_spec.md)
-- [`rollout_dashboard_spec.md`](https://github.com/sajjadGG/retro/blob/main/specs/rollout_dashboard_spec.md)
-- [`ccusage_comparison_spec.md`](https://github.com/sajjadGG/retro/blob/main/specs/ccusage_comparison_spec.md)
+- [`self_evolving_memory_generation_spec.md`](https://github.com/sajjadGG/retro/blob/main/specs/self_evolving_memory_generation_spec.md)
+- [`learning/trajectory_environment_releases.md`](https://github.com/sajjadGG/retro/blob/main/specs/learning/trajectory_environment_releases.md)
+- [`learning/experience_learning_algorithm.md`](https://github.com/sajjadGG/retro/blob/main/specs/learning/experience_learning_algorithm.md)
+- [`learning/user_task_distribution_benchmark.md`](https://github.com/sajjadGG/retro/blob/main/specs/learning/user_task_distribution_benchmark.md)

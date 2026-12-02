@@ -142,7 +142,6 @@ taskgen_app = typer.Typer(
     help="Generate scoreable eval/train tasksets T(D_t) from a dataset of rollouts D_t.",
 )
 app.add_typer(taskgen_app, name="taskgen")
-app.add_typer(taskgen_app, name="benchmark", hidden=True, help="Deprecated alias of `taskgen`.")
 taskset_app = typer.Typer(
     no_args_is_help=True,
     help="Build and evaluate Git-backed implementation tasks with hidden scorers.",
@@ -2130,18 +2129,11 @@ def benchmark_list_cmd(
         source = source if isinstance(source, dict) else {}
         temporal = manifest.get("temporal_contract")
         temporal = temporal if isinstance(temporal, dict) else {}
-        legacy_contract = manifest.get("contract")
-        legacy_contract = legacy_contract if isinstance(legacy_contract, dict) else {}
         table.add_row(
             str(manifest.get("benchmark_id", benchmark_dir.name)),
             str(manifest.get("method", "unknown")),
             str(source.get("task_count", "?")),
-            str(
-                temporal.get(
-                    "knowledge_and_snapshot_at_or_before",
-                    legacy_contract.get("cutoff_time", "?"),
-                )
-            ),
+            str(temporal.get("knowledge_and_snapshot_at_or_before", "?")),
         )
     console.print(table)
 
@@ -2816,11 +2808,6 @@ def signal_run(
         None, "--session-id", help="Restrict to session ids (comma separated)"
     ),
     force: bool = typer.Option(False, "--force", help="Recompute every session"),
-    include_scratch: bool = typer.Option(
-        False,
-        "--include-scratch",
-        help="Also evaluate sessions whose working directory is a temp directory",
-    ),
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ):
     """Update signals/sessions.jsonl for every included catalog session."""
@@ -2828,16 +2815,8 @@ def signal_run(
     host_full = _expand_host(host) if host else None
     sids = [s.strip() for s in session_id.split(",") if s.strip()] if session_id else None
     with archive_lock(lay):
-        source: Any
-        if include_scratch:
-            from .signals import NormalizedSource
-
-            source = NormalizedSource(
-                layout=lay, host=host_full, session_ids=sids, skip_temp=False
-            )
-        else:
-            update_catalog(lay)
-            source = _CatalogSlice(load_catalog(lay), host=host_full, session_ids=sids)
+        update_catalog(lay)
+        source = _CatalogSlice(load_catalog(lay), host=host_full, session_ids=sids)
         update = update_signals(
             lay,
             source,

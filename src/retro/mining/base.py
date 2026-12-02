@@ -1,9 +1,8 @@
 """Core mining abstractions: MemoryCandidate, MiningResult, registries.
 
-The data shape mirrors the JSON contract in `specs/rollout_mining_methods.md`
-(Shared Output section). Methods extend `MemoryCandidate.structured` with
-their own typed fields when they need richer state (skills carry
-activation/execution/termination blocks; procedures carry ordered steps).
+Methods extend `MemoryCandidate.structured` with their own typed fields when
+they need richer state (skills carry activation/execution/termination blocks;
+procedures carry ordered steps).
 """
 from __future__ import annotations
 
