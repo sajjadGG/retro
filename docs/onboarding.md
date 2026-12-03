@@ -20,10 +20,10 @@ python3 -m pip install --user --upgrade retro-ai
 ```
 
 If pip reports that its scripts directory is not on `PATH`, add that directory
-to your shell startup file. On macOS with the system Python 3.9 it is commonly:
+to your shell startup file. On macOS with a framework Python it is commonly:
 
 ```bash
-export PATH="$HOME/Library/Python/3.9/bin:$PATH"
+export PATH="$HOME/Library/Python/3.x/bin:$PATH"
 ```
 
 From a clone:

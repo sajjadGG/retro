@@ -446,7 +446,7 @@ def _read_job(layout: Layout, experiment_id: str) -> tuple[dict[str, Any], dict[
         expected = _new_runs(layout, setup)
         if not isinstance(runs, list) or len(runs) != len(expected):
             raise ExperimentError("experiment job has an invalid evaluation plan")
-        for actual, pinned in zip(runs, expected):
+        for actual, pinned in zip(runs, expected, strict=True):
             if (
                 not isinstance(actual, Mapping)
                 or any(actual.get(key) != pinned[key] for key in _RUN_ID_FIELDS)

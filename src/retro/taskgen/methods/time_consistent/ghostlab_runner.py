@@ -11,7 +11,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
 import tarfile
 import tempfile
 import time
@@ -670,19 +669,13 @@ def _load_tasks(
 
 
 def _load_ghostlab_api() -> _GhostlabApi:
-    if sys.version_info < (3, 10):
-        raise RuntimeError(
-            "GhostLab requires Python 3.10 or newer. Run this command from a "
-            "Python 3.10+ environment installed with `retro-ai[sandbox]`."
-        )
     try:
         config = importlib.import_module("rehearsal.config")
         runners = importlib.import_module("rehearsal.runners")
         agent_sandbox = importlib.import_module("rehearsal.agent_sandbox")
     except ImportError as exc:
         raise RuntimeError(
-            "GhostLab is not installed. Install the sandbox extra with "
-            "`pip install 'retro-ai[sandbox]'`."
+            "GhostLab's `rehearsal` API is unavailable in the installed ghostlab package."
         ) from exc
     try:
         version = importlib.metadata.version("ghostlab")

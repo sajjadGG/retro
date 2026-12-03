@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Union
 
 from ..schema import Host, NormalizedEvent
 from ..storage import Layout
@@ -12,7 +11,7 @@ from .copilot_cli import CopilotCliImporter, CopilotCliSession
 from .vscode_copilot import CopilotSession as VscodeCopilotSession
 from .vscode_copilot import VscodeCopilotImporter
 
-CopilotSession = Union[VscodeCopilotSession, CopilotCliSession]
+CopilotSession = VscodeCopilotSession | CopilotCliSession
 NORMALIZER_VERSION = 3
 
 

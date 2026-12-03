@@ -115,6 +115,8 @@
 
 ### Changed
 
+- GhostLab (`ghostlab>=0.5.0`) is now a required dependency; the `sandbox`
+  extra is gone. Retro now requires Python 3.10 or newer.
 - `retro dashboard build` takes `--mode auto|full` (shard reuse) instead of the old
   cost modes, plus `--no-publish`; `retro dashboard view` reads the same inputs and
   accepts `--root`, `--limit` and `--interactive/--no-interactive`.

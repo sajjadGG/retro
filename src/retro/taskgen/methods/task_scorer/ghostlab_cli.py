@@ -14,10 +14,10 @@ import os
 import shutil
 import stat
 import subprocess
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from .schema import (
     PACKAGED_SCHEMAS,
@@ -567,7 +567,7 @@ class CommandOutcome:
     timed_out: bool
 
 
-CommandRunner = Callable[[Sequence[str], Optional[float], Mapping[str, str], Optional[Path]], CommandOutcome]
+CommandRunner = Callable[[Sequence[str], float | None, Mapping[str, str], Path | None], CommandOutcome]
 
 
 def _default_runner(

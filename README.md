@@ -72,7 +72,7 @@ The remaining design and research specs live in [`specs/`](specs/):
 
 ## Install
 
-Requires Python ≥ 3.9.
+Requires Python ≥ 3.10.
 
 From PyPI:
 
@@ -92,10 +92,10 @@ python3 -m pip install --user --upgrade retro-ai
 
 If pip warns that its scripts directory is not on `PATH`, add the directory
 shown in that warning to your shell configuration. On macOS with the system
-Python 3.9, that is commonly:
+Python 3.x, that is commonly:
 
 ```bash
-export PATH="$HOME/Library/Python/3.9/bin:$PATH"
+export PATH="$HOME/Library/Python/3.x/bin:$PATH"
 ```
 
 Then reopen the terminal and run `retro --help`.
@@ -813,12 +813,10 @@ localization benchmark, not evidence that a patch is correct or that tests pass.
 
 ### Run tasks safely with GhostLab and OpenShell
 
-The optional sandbox runner requires Python 3.10 or newer, GhostLab, and a
+The sandbox runner uses GhostLab (installed with Retro) and requires a
 connected NVIDIA OpenShell gateway:
 
 ```bash
-python3.11 -m venv .venv
-.venv/bin/pip install -e ".[sandbox]"
 openshell status
 ```
 
@@ -1290,7 +1288,7 @@ To add a model: add an empty entry under its name in the snapshot, then re-run `
 
 CI lives in `.github/workflows/ci.yml`. It runs on pushes and pull requests to
 `main`, installs core plus the OpenCode reference adapter across Python
-3.9-3.13, compiles the packages, smoke-tests extension diagnostics, runs both
+3.10-3.13, compiles the packages, smoke-tests extension diagnostics, runs both
 test suites, builds both wheel/sdist pairs, and validates them with
 `twine check`.
 

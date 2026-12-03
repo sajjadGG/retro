@@ -22,7 +22,7 @@ by `retro.config`, not a checkout-local `rollout-memory/`.
 
 ## Conventions
 
-- Python 3.9+.
+- Python 3.10+.
 - Prefer `X | None` over `Optional[X]` except in runtime-reflected APIs such as Typer command callbacks.
 - Keep raw captures immutable.
 - Preserve unknown events as `event_type="unknown"` rather than dropping them.

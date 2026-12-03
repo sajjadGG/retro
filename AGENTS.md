@@ -59,7 +59,7 @@ Signals and mining methods use decorator-based registration. To add a new one:
 ## How to build and test
 
 ```bash
-python3 -m venv .venv
+python3.13 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pip install -e "./adapters/retro-opencode[dev]"
 
@@ -82,7 +82,7 @@ python3 -m venv .venv
 
 ## Conventions
 
-- **Python ≥ 3.9.** Modules use `from __future__ import annotations`, so prefer `X | None` over `Optional[X]` except in runtime-reflected APIs such as Typer command callbacks.
+- **Python ≥ 3.10.** Modules use `from __future__ import annotations`, so prefer `X | None` over `Optional[X]` except in runtime-reflected APIs such as Typer command callbacks.
 - **No comments unless the why is non-obvious.** Code should be self-documenting.
 - **Tests required.** New signals, importers, and mining methods must have test coverage. Tests live in `tests/` and use pytest. Fixture JSONL files are in `tests/fixtures/`.
 - **Shared helpers live in `utils.py`.** Don't duplicate `event_text`, `iter_jsonl`, `truncate`, or `iter_messages` locally.

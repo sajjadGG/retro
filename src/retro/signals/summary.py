@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
-from typing import Any, Callable
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any
 
 NUMERIC_KINDS = frozenset({"number", "count", "ratio", "duration", "money"})
 MIN_GROUP_SESSIONS = 5

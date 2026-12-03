@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from ....catalog import Catalog, load_catalog
 from ....schema import BUILTIN_HOSTS, Host, NormalizedEvent, read_events
@@ -26,7 +26,7 @@ DEFAULT_STABILITY_HORIZON_DAYS = 7
 DEFAULT_SAMPLING_STRATEGY = "stratified"
 SOURCE_SELECTORS: tuple[str, ...] = ("sessions", "commits", "both")
 
-EnvironmentResolver = Callable[["SourceCandidate"], Optional[ProjectEnvironment]]
+EnvironmentResolver = Callable[["SourceCandidate"], ProjectEnvironment | None]
 
 
 def source_id_for(host: str, session_id: str) -> str:
@@ -692,7 +692,7 @@ def write_selection(layout: Layout, name: str, result: SelectionResult) -> Path:
     payload = result.to_dict()
     selected = payload.get("selected")
     if isinstance(selected, list):
-        for record, candidate in zip(selected, result.selected):
+        for record, candidate in zip(selected, result.selected, strict=False):
             if not isinstance(record, dict):
                 continue
             for key, candidate_path in (
