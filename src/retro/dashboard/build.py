@@ -26,6 +26,7 @@ from .inputs import (
     read_signals,
     read_sync_runs,
 )
+from .oneshot import OneShotView, read_oneshot, write_oneshot
 from .shards import SESSION_SHARD_ROWS, ShardWriter, write_js
 
 SCHEMA = 1
@@ -42,6 +43,7 @@ class DashboardInputs:
     sync: SyncView
     model: DashboardModel
     benchmarks: BenchmarkView = field(default_factory=BenchmarkView)
+    oneshot: OneShotView = field(default_factory=OneShotView)
 
 
 @dataclass
@@ -66,6 +68,8 @@ class BuildReport:
     benchmark_suites: int = 0
     benchmark_evaluations: int = 0
     benchmark_shards: int = 0
+    oneshot_tasksets: int = 0
+    oneshot_tasks: int = 0
     bytes_total: int = 0
     index_bytes: int = 0
     duration_s: float = 0.0
@@ -93,6 +97,8 @@ class BuildReport:
             "benchmark_suites": self.benchmark_suites,
             "benchmark_evaluations": self.benchmark_evaluations,
             "benchmark_shards": self.benchmark_shards,
+            "oneshot_tasksets": self.oneshot_tasksets,
+            "oneshot_tasks": self.oneshot_tasks,
             "bytes_total": self.bytes_total,
             "index_bytes": self.index_bytes,
             "duration_s": round(self.duration_s, 3),
@@ -128,8 +134,11 @@ def build(
     writer = ShardWriter(model, data_dir, cache_dir=cache_dir, mode=resolved_mode)
     shard_report = writer.write_all()
     benchmarks = write_benchmarks(inputs.benchmarks, data_dir)
+    oneshot = write_oneshot(inputs.oneshot, data_dir)
 
     warnings = input_warnings(catalog, signals)
+    if inputs.oneshot.warnings:
+        warnings.append(f"{len(inputs.oneshot.warnings)} one-shot taskset(s) could not be read")
     if inputs.benchmarks.warnings:
         warnings.append(
             f"{len(inputs.benchmarks.warnings)} benchmark artifact warnings; "
@@ -182,6 +191,7 @@ def build(
         "quality": model.quality,
         "sync": model.sync,
         "benchmarks": benchmarks,
+        "oneshot": oneshot,
         "warnings": warnings,
     }
     write_js(data_dir / "manifest.js", "manifest", manifest)
@@ -208,6 +218,8 @@ def build(
         benchmark_suites=benchmarks["suites"],
         benchmark_evaluations=benchmarks["evaluations"],
         benchmark_shards=benchmarks["shards"],
+        oneshot_tasksets=oneshot["tasksets"],
+        oneshot_tasks=oneshot["tasks"],
         warnings=warnings,
     )
     report.index_bytes = index_path.stat().st_size if index_path.exists() else 0
@@ -225,8 +237,10 @@ def load_inputs(layout: Layout) -> DashboardInputs:
     sync = read_sync_runs(layout)
     model = build_model(layout, catalog, signals, sync)
     benchmarks = read_benchmarks(layout, catalog)
+    oneshot = read_oneshot(layout, catalog)
     return DashboardInputs(
         layout=layout, catalog=catalog, signals=signals, sync=sync, model=model, benchmarks=benchmarks,
+        oneshot=oneshot,
     )
 
 

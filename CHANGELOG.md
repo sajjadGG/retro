@@ -10,6 +10,10 @@
   Retro validates evidence ids, grader syntax, and the start commit, and
   publishes the tasks with per-trace decisions. The default generator is
   GitHub Copilot CLI with `mai-code-2-flash`.
+- Dashboard **Generated** view (`#/generated`, `g n`): one-shot tasksets with a
+  decision funnel, accepted-task cards, every trace's decision and reason, and a
+  per-task page with provenance, the problem, the grader source, run commands, and
+  the cited trace evidence linked into the session transcript.
 - `retro.taskgen` (renamed from `retro.benchmarks`): a self-contained
   task-generation sub-project. `TraceDataset` defines the rollout dataset
   `D_t`, `register_taskgen`/`generate` define methods `T(D_t)`, shared helpers

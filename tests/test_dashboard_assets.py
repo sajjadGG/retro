@@ -159,7 +159,7 @@ def test_assets_are_listed_in_the_shell():
 
 def test_asset_payload_stays_small():
     total = sum(path.stat().st_size for path in ASSETS_DIR.iterdir() if path.is_file())
-    assert total < 225 * 1024
+    assert total < 250 * 1024
     assert (ASSETS_DIR / "experiments.js").stat().st_size < 32 * 1024
     assert (ASSETS_DIR / "index.html").stat().st_size < 8 * 1024
 

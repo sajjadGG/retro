@@ -12,7 +12,7 @@
   var helpNode = document.getElementById("help");
   var NAV_PARENT = {project: "projects", session: "sessions", signal: "signals",
     benchmarks: "tasks", "benchmark-task": "tasks", task: "tasks",
-    dataset: "evals", "benchmark-eval": "experiments", "agent-run": "experiments", experiment: "experiments"};
+    dataset: "evals", "generated-task": "generated", "benchmark-eval": "experiments", "agent-run": "experiments", experiment: "experiments"};
   var context = null;
 
   function applyTheme(theme) {
@@ -167,8 +167,8 @@
       el("h2", {text: "Keyboard"}),
       el("dl", {class: "kv"}, [
         el("dt", {text: "/"}), el("dd", {text: "search sessions"}),
-        el("dt", {text: "g o / g p / g s / g i / g b / g e / g x / g q"}), el("dt", {text: ""}),
-        el("dd", {text: "overview, projects, sessions, signals, tasks, evals, experiments, data quality"}), el("dd", {text: ""}),
+        el("dt", {text: "g o / g p / g s / g i / g b / g e / g n / g x / g q"}), el("dt", {text: ""}),
+        el("dd", {text: "overview, projects, sessions, signals, tasks, evals, generated evals, experiments, data quality"}), el("dd", {text: ""}),
         el("dt", {text: "↑ ↓ / Enter"}), el("dd", {text: "move and open rows in the sessions list"}),
         el("dt", {text: "t"}), el("dd", {text: "cycle theme"}),
         el("dt", {text: "Esc"}), el("dd", {text: "close this dialog"})
@@ -189,7 +189,7 @@
     if (pendingGo) {
       pendingGo = false;
       var destination = {o: "overview", p: "projects", s: "sessions", i: "signals",
-        b: "tasks", e: "evals", x: "experiments", q: "quality"}[event.key];
+        b: "tasks", e: "evals", n: "generated", x: "experiments", q: "quality"}[event.key];
       if (destination) { event.preventDefault(); C.go(destination, "", {}); }
       return;
     }

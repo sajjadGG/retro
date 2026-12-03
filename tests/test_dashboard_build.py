@@ -246,7 +246,7 @@ def test_static_assets_stay_offline_and_controls_stay_local_and_framework_free(t
     scripts = re.findall(r'<script src="([^"]+)"', html)
     assert scripts == [
         "data/manifest.js", "assets/core.js", "assets/views.js", "assets/benchmarks.js",
-        "assets/experiments.js", "assets/app.js",
+        "assets/experiments.js", "assets/oneshot.js", "assets/app.js",
     ]
     for asset in sorted((out / "assets").iterdir()):
         text = asset.read_text(encoding="utf-8")
