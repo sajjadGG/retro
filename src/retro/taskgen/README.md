@@ -20,6 +20,7 @@ everything after that.
 | `dataset.py` | `D_t`: `TraceDataset.from_archive(layout, ...)` selects included catalog sessions with filters (`hosts`, `projects`, `since`/`until`, `interactive_only`, `require_git`, `min_tool_calls`, `predicate`). It supports `filter`, seeded `sample`, and `split_by_time`. `Trace.events` loads normalized events lazily. |
 | `api.py` | `T`: `register_taskgen` (single-call generators), `register_pipeline` (staged CLI pipelines), `get_method`, `list_methods`, and `generate`. |
 | `common/` | Helpers shared by all methods. `contracts` holds `SchemaError` and validators. `git_state` recovers base and outcome commits and trees. `reconstruction` replays edits onto a base tree. `sampling` provides outcome labels and stratified sampling. `metrics` holds scoring metrics. |
+| `methods/oneshot_eval/` | Eval method `one-shot`: one Ghostlab agent call per trace either declines (`NO`) or writes `problem.md`, a runnable `grader.py`, and a start commit. Retro validates the output and publishes `tasks/`, `tasks.jsonl`, `decisions.jsonl`, and the agent runs. |
 | `methods/time_consistent/` | Eval method: freezes the repo at a cutoff and turns later rollouts into file-localization tasks. |
 | `methods/task_scorer/` | Staged method: Git-anchored implementation tasks with hidden scorers, train/dev/test splits, and Ghostlab runs. |
 
@@ -50,6 +51,29 @@ result = generate("my-method", d_t, taskset_id="my-method-v1")
 ```
 
 If `out_dir` is omitted, output goes to the archive at `benchmarks/<taskset_id>`.
+
+## One-shot eval
+
+```python
+from pathlib import Path
+from retro.storage import default_layout
+from retro.taskgen import TraceDataset, generate
+
+d_t = TraceDataset.from_archive(default_layout(), keys=["vscode-copilot/<session-id>"])
+generate("one-shot", d_t, taskset_id="oneshot-v1", repo_root=Path("."))
+```
+
+The generator runs GitHub Copilot CLI with `mai-code-2-flash` locally by default
+(`harness=`, `model=`, `timeout=`, or a custom `agent=ghostlab.Agent(...)`). `repo_root` lets it inspect the repository read-only.
+The work runs as a Ghostlab pipeline (`prepare` → `generate`, with `concurrency=` and
+`retries=`) checkpointed under `<out_dir>/pipeline`, so re-running the same call resumes.
+Output that breaks the task contract is retried with a fresh agent call.
+After `retro dashboard build`, review tasksets under **Generated** (`#/generated`).
+The start commit comes from the agent if it names an existing commit; otherwise from the
+captured `repo_start.json`, a `git rev-parse HEAD` observed before the first edit, or the
+last branch commit before the session started, in that order. Graders follow one contract:
+`python grader.py --repo <worktree> [--answer <file>]` prints
+`{"score", "passed", "checks"}` as its last stdout line and exits 0 when grading completed.
 
 ## Rules
 

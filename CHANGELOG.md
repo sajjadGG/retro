@@ -4,6 +4,12 @@
 
 ### Added
 
+- `one-shot` taskgen method (`retro.taskgen.methods.oneshot_eval`): a Ghostlab agent
+  reads one trace and either declines or writes a problem statement, a runnable
+  grader script, and a start commit. Generation runs as a resumable Ghostlab pipeline;
+  Retro validates evidence ids, grader syntax, and the start commit, and
+  publishes the tasks with per-trace decisions. The default generator is
+  GitHub Copilot CLI with `mai-code-2-flash`.
 - `retro.taskgen` (renamed from `retro.benchmarks`): a self-contained
   task-generation sub-project. `TraceDataset` defines the rollout dataset
   `D_t`, `register_taskgen`/`generate` define methods `T(D_t)`, shared helpers
