@@ -4,6 +4,21 @@
 
 ### Added
 
+- `one-shot` taskgen method (`retro.taskgen.methods.oneshot_eval`): a Ghostlab agent
+  reads one trace and either declines or writes a problem statement, a runnable
+  grader script, and a start commit. Generation runs as a resumable Ghostlab pipeline;
+  Retro validates evidence ids, grader syntax, and the start commit, and
+  publishes the tasks with per-trace decisions. The default generator is
+  GitHub Copilot CLI with `mai-code-2-flash`.
+- Runs and evals (`retro.taskgen.library`): every taskgen run is a set of tasks
+  addressable as `<run_id>/<task_id>`; an eval is a named list of those references
+  stored at `evals/<eval_id>.json`. New commands `retro taskgen generate`,
+  `retro taskgen runs`, and `retro eval create|add|remove|list|show|export|delete`.
+- Dashboard **Tasks** (`#/tasks`) shows every run with a decision funnel, selectable
+  task cards and each trace's decision; a task page shows provenance, the problem,
+  the grader source, run commands and cited trace evidence. **Evals** (`#/evals`)
+  lists curated evals. `retro dashboard serve` now only serves the dashboard and
+  lets you create and edit evals from both pages.
 - `retro.taskgen` (renamed from `retro.benchmarks`): a self-contained
   task-generation sub-project. `TraceDataset` defines the rollout dataset
   `D_t`, `register_taskgen`/`generate` define methods `T(D_t)`, shared helpers
@@ -115,6 +130,8 @@
 
 ### Changed
 
+- GhostLab (`ghostlab>=0.5.0`) is now a required dependency; the `sandbox`
+  extra is gone. Retro now requires Python 3.10 or newer.
 - `retro dashboard build` takes `--mode auto|full` (shard reuse) instead of the old
   cost modes, plus `--no-publish`; `retro dashboard view` reads the same inputs and
   accepts `--root`, `--limit` and `--interactive/--no-interactive`.
@@ -135,6 +152,13 @@
 
 ### Removed
 
+- The `task-scorer` and `time_consistent_file_localization_v1` taskgen methods,
+  with `retro taskgen taskset|build|evaluate|run|list`, `retro experiment`, the
+  `retro-context` script, `taskgen/common/{metrics,sampling,reconstruction}.py`
+  and the unused base/outcome/snapshot helpers in `git_state`. The dashboard's
+  Experiments and Generated pages are gone; old benchmark directories without a
+  run manifest are ignored. `retro dashboard serve` no longer takes `--agent`,
+  `--max-attempts` or `--ghostlab-bin`.
 - `retro.dashboard_build`, `retro.dashboard_experiments`, `retro.dashboard_publish`,
   `retro.dashboard_terminal` and `retro dashboard experiments`: the embedded-HTML
   builder re-read every normalized event and emitted gigabyte-scale pages.

@@ -30,12 +30,11 @@ This project answers two questions that "another memory store" doesn't:
   data quality.
 - **Memory** — mines reusable skills, procedures and failure triggers into a
   SQLite/FTS index for prompt-time retrieval.
-- **Tasks and evals** — turns real trajectories into frozen, time-consistent
-  benchmark tasks with isolated repository environments and hidden graders.
-- **Experiments** — freezes agent/model/seed configurations, runs them through
-  Ghostlab on demand, and records every trial's grade and failure evidence.
+- **Tasks and evals** — a Ghostlab agent turns each real trajectory into a task
+  (problem, runnable grader, start commit); you curate tasks from those runs
+  into named evals and export them.
 - **Dashboard** — a static, offline dashboard over all of the above, plus an
-  opt-in localhost server for experiment controls and private grader inspection.
+  opt-in localhost server for editing evals in the browser.
 
 The remaining design and research specs live in [`specs/`](specs/):
 
@@ -60,7 +59,7 @@ The remaining design and research specs live in [`specs/`](specs/):
 - [Session catalog: ignoring noise and consolidating projects](#session-catalog-ignoring-noise-and-consolidating-projects)
 - [Signals](#signals)
 - [Mining](#mining)
-- [Time-consistent benchmarks](#time-consistent-benchmarks)
+- [Tasks and evals](#tasks-and-evals)
 - [Memory backend](#memory-backend)
 - [Dashboard](#dashboard)
 - [Pricing snapshot](#pricing-snapshot)
@@ -72,7 +71,7 @@ The remaining design and research specs live in [`specs/`](specs/):
 
 ## Install
 
-Requires Python ≥ 3.9.
+Requires Python ≥ 3.10.
 
 From PyPI:
 
@@ -92,10 +91,10 @@ python3 -m pip install --user --upgrade retro-ai
 
 If pip warns that its scripts directory is not on `PATH`, add the directory
 shown in that warning to your shell configuration. On macOS with the system
-Python 3.9, that is commonly:
+Python 3.x, that is commonly:
 
 ```bash
-export PATH="$HOME/Library/Python/3.9/bin:$PATH"
+export PATH="$HOME/Library/Python/3.x/bin:$PATH"
 ```
 
 Then reopen the terminal and run `retro --help`.
@@ -358,28 +357,14 @@ rollout-memory/
     events.jsonl                              # memory lifecycle / utility log
     index.sqlite                              # derived SQLite + FTS index, rebuildable
 
-  benchmarks/<benchmark-id>/                  # immutable generated task version
-    manifest.json                             # cutoff, snapshot, method, checksums
-    tasks/prompts/<level>.jsonl                # isolated learner input for one prompt level
-    private/ground-truth.jsonl                # evaluator-only truth + provenance
-    private/historical-localization-predictions.jsonl
-    knowledge/eligible-event-refs.jsonl        # pre-cutoff evidence boundary
+  benchmarks/<run-id>/                        # one taskgen run (a set of tasks)
+    manifest.json                             # method, generator, pipeline stages, counts
+    tasks.jsonl                               # accepted tasks
+    decisions.jsonl                           # one decision per input trace
+    tasks/<task-id>/                          # problem.md, grader.py, task.json
+    pipeline/                                 # Ghostlab run directory (agent turns, cache)
 
-  benchmarks/<name>/task-scorer/               # Git-backed implementation taskset
-    selections.json                            # accepted sources and explicit rejections
-    sources/<source-id>/                       # immutable rollout/base/outcome evidence
-    tasks/<task-id>/public/                    # prompt, base bundle, environment
-    tasks/<task-id>/private/                   # scorer, oracle, provenance, validation
-    builds/<build-id>/                         # resumable builder stage records
-    evals/<eval-id>/                           # attempts and source-normalized report
-
-  benchmark-runs/<benchmark-id>/<run-id>/      # immutable evaluation result
-    run-manifest.json
-    predictions.jsonl
-    results.json
-    report.md
-    private/task-details.jsonl
-    private/runner/                            # optional GhostLab traces and policy
+  evals/<eval-id>.json                        # curated list of <run-id>/<task-id> refs
 ```
 
 `raw/` is treated as **immutable**: re-importing the same session refuses unless `--force` is passed.
@@ -541,7 +526,7 @@ retro projects rename github.com/example/repo "Example"
 ```
 
 Excluded sessions remain in raw, normalized, and catalog evidence but do not
-feed mining, memory reindexing, or task-scorer selection. Use
+feed mining, memory reindexing, or task generation. Use
 `retro mine ... --include-excluded` only for an explicit diagnostic override.
 GhostLab's originator/UUID filter prevents newly marked synthetic sessions
 from being captured at all; catalog rules handle historical and unmarked test
@@ -735,334 +720,68 @@ Import it in `mining/methods/__init__.py`. `retro methods` and `--method` pick i
 
 ---
 
-## Time-consistent benchmarks
+## Tasks and evals
 
-`retro taskgen` implements the construction and evaluation protocol from
-[A Time-Consistent Benchmark for Repository-Level Software Engineering
-Evaluation](https://arxiv.org/abs/2603.26137), adapted to private rollout data.
-The paper creates tasks from pull requests merged after a cutoff. Retro uses a
-post-cutoff user goal episode as the task and the episode's file-edit events as
-hidden modified-file ground truth.
+Two objects, kept separate:
 
-The core validity boundary is unchanged:
+- A **run** is one `retro taskgen generate` over a set of traces. For each trace
+  a Ghostlab agent reads the transcript and the repository (read-only) and
+  either declines or writes a task: `problem.md` for the solver, `grader.py`, and
+  `task.json` with the start commit and the evidence events it relied on. Each
+  accepted task is addressable as `<run-id>/<task-id>`.
+- An **eval** is a named, ordered list of those references that you curate.
+  Adding a task records the reference, never a copy; `retro eval export` writes a
+  self-contained folder when you want to run it.
 
-- repository snapshot and augmentation knowledge are fixed at or before `T0`;
-- tasks come only from `(T0, T1]`;
-- generated prompts never expose the hidden changed-file names;
-- baseline and augmented predictions are compared only when task, model, prompt
-  level, snapshot, and metric match.
-
-The paper defines but does not publish exact templates for its four prompt
-levels. Retro therefore uses a deterministic, local, leakage-filtered
-reconstruction:
-
-| Level | Retro contract |
-|---|---|
-| `minimal` | High-level action sentence only |
-| `concise` | Minimal task plus affected component |
-| `contextual` | Problem/use context and component, without inline implementation details; default |
-| `guided` | Richer source context plus change-shape and validation guidance |
-
-Each level is written to a separate task file. A minimal-prompt run therefore
-cannot read the contextual or guided variant, post-cutoff event references,
-expected file count, or modified-file truth.
-
-### Build and evaluate
-
-Both `--cutoff` and `--end` must be timezone-aware. Benchmark versions and run
-IDs are immutable; choose a new ID rather than overwriting an earlier result.
+### Generate a run
 
 ```bash
-# Build tasks from all matching captured hosts for one local repository.
-retro taskgen build cortex-20260601-v1 \
-  --project /path/to/repository \
-  --cutoff 2026-06-01T00:00:00Z \
-  --end 2026-08-01T00:00:00Z \
-  --host '*'
+# Default method one-shot, default generator GitHub Copilot CLI with mai-code-2-flash
+retro taskgen generate dashboard-dec --project github.com/example/retro --sample 10
 
-# Inventory benchmark versions.
-retro taskgen list
+# Pick traces explicitly, or change the generator
+retro taskgen generate pilot --key codex/<session-id> --harness claude --model <model>
 
-# Score a model or agent run.
-retro taskgen evaluate cortex-20260601-v1 predictions.jsonl \
-  --run-id baseline-contextual-v1
-
-# Score the generated diagnostic derived from the captured agent's pre-edit
-# inspection events. This is not a generated-prompt baseline.
-retro taskgen evaluate cortex-20260601-v1 \
-  "/path/to/rollout-memory/benchmarks/cortex-20260601-v1/private/historical-localization-predictions.jsonl" \
-  --run-id historical-observed-v1
+retro taskgen runs                 # every run with its trace/task counts
+retro taskgen runs dashboard-dec   # the tasks in one run, as <run-id>/<task-id>
+retro taskgen traces --json        # inspect the dataset filters first
 ```
 
-Each prediction JSONL row has this contract:
-
-```json
-{"task_id":"tcl_...","condition":"baseline","model":"model-id","prompt_level":"contextual","predicted_files":["src/example.py","tests/test_example.py"]}
-```
-
-Use repository-relative paths. By default, every
-`(condition, model, prompt_level)` group must predict all tasks. Pass
-`--allow-partial` only for explicitly diagnostic runs. If both `baseline` and
-`augmented` groups are present, Retro reports the matched per-task mean F1
-delta and win/tie/loss counts.
-
-Task metrics are exact file-set precision, recall, and F1. The paper's score is
-the unweighted mean task-level F1; Retro also reports micro metrics, exact-match
-rate, zero-precision rate, perfect-recall rate, and zero-recall rate. This is a
-localization benchmark, not evidence that a patch is correct or that tests pass.
-
-### Run tasks safely with GhostLab and OpenShell
-
-The optional sandbox runner requires Python 3.10 or newer, GhostLab, and a
-connected NVIDIA OpenShell gateway:
+Re-running the same run id resumes: Ghostlab caches each agent call, so only
+new or failed traces call the model. The start commit is resolved in this
+order: the agent's (verified to exist), a captured `repo_start.json`, `HEAD`
+observed in the trace before its first mutating command, then the last commit
+before the session started. Graders follow one contract:
 
 ```bash
-python3.11 -m venv .venv
-.venv/bin/pip install -e ".[sandbox]"
-openshell status
+python grader.py --repo <solver-worktree> [--answer <file>]
+# last stdout line: {"score": 0..1, "passed": bool, "checks": [...]}
 ```
 
-Run one fresh OpenShell sandbox per benchmark task:
+### Curate an eval
 
 ```bash
-export COPILOT_GITHUB_TOKEN=...
-
-retro taskgen run cortex-20260601-v1 \
-  --model mai-code-1.1-flash \
-  --prompt-level contextual \
-  --run-id mai-ghostlab-contextual-v1 \
-  --workers 2
+retro eval create "Dashboard fixes" --task dashboard-dec/oneshot-1a2b3c4d5e6f
+retro eval add dashboard-fixes dashboard-dec/oneshot-0f9e8d7c6b5a pilot/oneshot-aa11bb22cc33
+retro eval remove dashboard-fixes pilot/oneshot-aa11bb22cc33
+retro eval list
+retro eval show dashboard-fixes
+retro eval export dashboard-fixes ./dashboard-fixes   # eval.json + tasks/<run>__<task>/
+retro eval delete dashboard-fixes                      # its tasks stay in their runs
 ```
 
-If a Copilot-capable GitHub token is already stored by Git's credential helper,
-`--use-git-credential` explicitly requests it without writing the value to an
-artifact. Environment variables are otherwise never inherited implicitly.
+An eval that references a task whose run was deleted shows it as missing and
+refuses to export. With `retro dashboard serve` the same create/add/remove/rename
+actions are available from the **Tasks** and **Evals** pages.
 
-The runner:
+### Write a taskgen method
 
-- materializes the pinned commit using `git archive`, so the sandbox receives no
-  `.git` history, dirty working tree, hidden verifier, or benchmark files;
-- marks the uploaded snapshot read-only and disables Copilot shell, write, URL,
-  memory, custom-instruction, remote-control, and built-in MCP capabilities;
-- uses a provider-only OpenShell egress policy and forwards only the selected
-  credential variable;
-- creates and destroys an independent sandbox for every task;
-- rejects unexpected tools, model errors, malformed predictions, and incomplete
-  task sets rather than producing success-shaped output;
-- stores raw task traces and OpenShell logs under the run's mode-`0700`
-  `private/runner/` directory and checksums them in the immutable run manifest.
-
-`--use-git-credential` is opt-in because it grants the isolated model process
-access to the retrieved token for the duration of the run. The value is removed
-from Retro's process environment afterward and never included in run metadata.
-
-### Build implementation tasks with hidden scorers
-
-`retro taskgen taskset` is separate from the file-localization benchmark
-above. It turns a Git-backed rollout with an exact clean base and durable
-accepted outcome into a single-message implementation task, a hidden executable
-scorer, and numeric `[0, 1]` results.
-
-Capture repository state from the coding host's lifecycle hook before the first
-agent action and after the final action:
-
-```bash
-retro capture start --host codex --session-id <session-id> --cwd /path/to/repo
-retro capture end --host codex --session-id <session-id> --cwd /path/to/repo
-```
-
-Install those two calls as session hooks once instead of running them per
-session (see [Session capture hooks](#session-capture-hooks)):
-
-```bash
-retro capture hooks install
-```
-
-The capture records `HEAD`, its tree, porcelain-v2 status, and recursive
-submodule status. Existing files are never overwritten. By default, historical
-rollouts are accepted only when equivalent exact base evidence exists in the
-rollout.
-
-Construct and run a taskset through Ghostlab's public artifact and scorer
-commands:
-
-```bash
-retro taskgen taskset select \
-  --name personal-git-v1 \
-  --host codex \
-  --session-file sessions.txt \
-  --environment-config /outside/repo/retro-environment.json
-
-retro taskgen taskset bundle \
-  --name personal-git-v1 \
-  --selected-only
-
-retro taskgen taskset build \
-  --name personal-git-v1 \
-  --ghostlab-bin /path/to/ghostlab \
-  --task-definer-agent agents/task-definer.json \
-  --scorer-builder-agent agents/scorer-builder.json \
-  --scorer-auditor-agent agents/scorer-auditor.json
-
-retro taskgen taskset run \
-  --name personal-git-v1 \
-  --agent candidate-agents/codex.json \
-  --seeds 0,1,2 \
-  --ghostlab-bin /path/to/ghostlab
-
-retro taskgen taskset report \
-  --name personal-git-v1 \
-  --eval latest
-```
-
-Historical sessions without exact clean-start proof have a separate, opt-in
-lane:
-
-```bash
-retro taskgen taskset select \
-  --name reconstructed-v1 \
-  --session-file sessions.txt \
-  --allow-reconstruction \
-  --environment-config /outside/repo/retro-environment.json
-```
-
-Reconstruction first tries the parent of the rollout's first commit, then a
-recorded rollout `HEAD`, then the last commit at or before the session start on
-the branch recorded in session metadata. It never reads reflogs. Retro expands
-that anchor into an isolated, Git-free scratch snapshot, replays normalized
-`apply_patch`, edit, write, and create operations, and compares every touched
-path with the durable outcome. A source is accepted only when every path has
-matching pre-edit evidence, every replayed post-state matches the outcome, no
-shell or otherwise unverifiable edit remains, and reconstruction confidence is
-at least `0.8` (full verification currently yields `1.0`). Failures remain
-visible as `RECONSTRUCTION_PRE_MISMATCH`, `RECONSTRUCTION_POST_MISMATCH`, or
-`RECONSTRUCTION_UNVERIFIABLE_EDIT`. The selection and source-bundle manifests
-record the anchor method and per-file verification.
-
-Every stage is content-addressed and resumable. The evaluated agent receives
-only the prompt, immutable base repository, and public environment contract.
-`taskset run` overrides the agent's sandbox image with that contract's pinned
-image and executes its argument-array setup command before the agent turn.
-The outcome, rollout, reference solution, scorer, and provenance remain private.
-Scorers reward observable behavior rather than patch similarity. Reports
-macro-average tasks within each rollout source and then sources within the
-benchmark, so sources that yield multiple tasks do not receive extra weight.
-Agent failure, harness failure, scorer failure, and a correctly observed task
-failure remain distinct statuses.
-
-#### Commit-mined sources and outcome-informed sampling
-
-Most historical rollouts never captured clean-start proof, so they are rejected
-with `NO_EXACT_BASE_SHA`. A commit does not have that problem: its first parent
-*is* the pre-change state. `--sources commits` (or `both`) mines non-merge
-commits from the repositories Retro already saw in your catalog, or from the
-repeatable `--commit-repo`:
-
-```bash
-retro taskgen taskset select \
-  --name personal-git-v1 \
-  --sources both \
-  --commit-window-days 180 \
-  --strategy stratified --seed 0 --limit 40 --max-per-repo 10 \
-  --environment-config /outside/repo/retro-environment.json
-```
-
-Mining is read-only: Retro runs `git rev-list`, `git show`, `git diff` and
-`git cat-file` and never checks anything out in your working tree. A commit is
-eligible when it changes a non-test source file, is not a merge, revert, or a
-docs/lockfile/vendored-only change, stays inside `--commit-max-files`
-(default 50) and `--commit-max-lines` (default 2000), and was not reverted
-inside the stability horizon. The bundle records whether the commit touched
-tests. When a captured session ran in the same repository, overlaps or precedes
-the commit by at most `--commit-link-window-hours` (default 6) and edited files
-the commit changed, Retro links it, keeps the rollout in the bundle, and uses
-your real first prompt as prompt provenance; otherwise the commit message is the
-provenance, marked `commit_message`, for the TaskDefiner to back-translate.
-
-Selection is sampled rather than sorted. The default `--strategy stratified`
-walks (repository, work kind, diff size) strata round-robin with a seeded order
-that puts informative outcomes first: sources you corrected or that failed and
-were fixed rank above clean surviving successes, which rank above unlabeled
-ones. `--seed` reproduces an ordering exactly, `--max-per-repo` stops one
-repository from dominating (default 25% of `--limit` when limiting), and
-`--strategy lexicographic` restores the original ordering. Every selected source
-carries `outcome_labels` — commit survival, pushback proxies, signal outcome,
-each with evidence references — and the command prints yield by source kind,
-outcome label and rejection code.
-
-The environment resolver prioritizes an explicit external config, then a
-project Dockerfile/devcontainer declaration, validated CI commands, and an
-explicit RepoLaunch executable. It validates fresh base and outcome checkouts
-twice and records only digest-pinned images. Validation and agent/scorer runs
-have network disabled. Dependency builds also default to no network; an
-allowlist is accepted only when paired with a named, externally egress-filtered
-container network.
-
-#### Curated benchmark releases and training episodes
-
-Freeze the published candidate pool before comparing agents or exporting
-training data:
-
-```bash
-# Default: exact-provenance, deterministic, evaluation-only release.
-retro taskgen taskset curate --name personal-git-v1 --suite release-v1
-
-retro taskgen taskset run --name personal-git-v1 --suite release-v1 \
-  --agent candidate-agents/codex.json --seeds 0,1,2 --eval heldout-v1
-retro taskgen taskset run --name personal-git-v1 --suite release-v1 \
-  --agent candidate-agents/custom-script.json --seeds 0,1,2 --eval heldout-v1
-```
-
-`curate --policy /outside/repo/curation.json` can explicitly create
-train/validation/test splits, group related task families, exclude candidates
-with reasons and assign training-sampling priorities. Repository grouping is
-the default; insufficient independent groups are rejected rather than split
-randomly by task. Anchored historical reconstructions require an explicit
-`allow_reconstructed` policy and are never labelled exact replay. Moved or
-deleted worktrees can be reconnected with `select --repo-root /current/checkout`;
-the original Git evidence is still required and raw captures are not changed.
-
-For a suite with a populated training split:
-
-```bash
-retro taskgen taskset export --name personal-git-v1 --suite training-v1 \
-  --split train --out /path/to/train-export --include-rewards
-retro taskgen taskset reset --name personal-git-v1 --suite training-v1 \
-  --task-id <id> --out /path/to/episode-1
-retro taskgen taskset reward --name personal-git-v1 --suite training-v1 \
-  --task-id <id> --candidate /path/to/candidate-state.tar.zst \
-  --out /path/to/reward-1 --ghostlab-bin /path/to/ghostlab
-```
-
-The actor gets only public prompt/environment and an exact Git-free repository
-tree. Optional hidden verifiers are exported separately under `private/` for
-the trusted harness, never the actor. Container images are digest references,
-not bundled layers. Reset does not run setup or agent code on the host.
-Terminal rewards reuse the benchmark scorer: observed task failure is numeric
-zero; infrastructure failure is `null`, persisted with an error and a nonzero
-CLI exit. This is an environment/export interface, not an included RL optimizer
-or a Gymnasium action loop.
-
-Curated runs bind the suite hash, split, task IDs, scorer/base hashes and seeds.
-Missing attempts reduce coverage rather than disappear. Reports include
-source-normalized scored rewards, valid coverage, per-task seed spread,
-conditional pass@k and source-bootstrap intervals; incomplete coverage is not
-a finished leaderboard result. The dashboard's **Tasks** view opens with
-cards for the current verified tasks: the goal, isolated repository environment
-and what the hidden grader requires. Click a task for its full instructions,
-reset/work/grade contract and success criteria; exact versions, source evidence
-and validation are expandable. **Creation history & older versions** retains
-candidate yield/rejections and prior releases. Warnings explain which saved
-records cannot be compared and why; they do not imply that the current tasks
-failed. **Evals** contains frozen task datasets, not model scores.
-**Experiments** owns job setup, agent results and per-trial grading evidence;
-results remain scoped to each evaluation cohort.
-
-See [the release design and research rationale](specs/learning/trajectory_environment_releases.md)
-for the exact policy schema, numerical gates, split algorithm and limitations.
+Methods register with `@register_taskgen(name, description=..., purpose=..., scorer=...)`,
+consume traces only through `TraceDataset`, and write a run (manifest, `tasks.jsonl`,
+`decisions.jsonl`, `tasks/<id>/`) under the given `out_dir`. See
+[`src/retro/taskgen/README.md`](src/retro/taskgen/README.md).
 
 ---
-
 ## Memory backend
 
 The memory backend turns mined and authored memories into a local SQLite index. Flat files remain the source of truth; `index.sqlite` is a derived cache that can be deleted and rebuilt.
@@ -1130,8 +849,7 @@ Optional embeddings are still intentionally out of the core path for now; keywor
 
 A static, offline dashboard over the session catalog and the signal store. It
 opens straight from disk without a server, bundler or network. An opt-in
-localhost server adds experiment controls and private grader inspection; exported
-dashboards stay read-only.
+localhost server adds eval editing; exported dashboards stay read-only.
 
 | Page | Answers |
 | --- | --- |
@@ -1140,18 +858,14 @@ dashboards stay read-only.
 | Sessions | Every captured session, filterable by text, agent, client, project, tag, outcome, work kind, model, interactive/automated and date; sortable and virtualized for tens of thousands of rows, with toggles for excluded sessions and subagent roll-up |
 | Session | One session: header, tags and why each was applied, inline markers, signals grouped by category with evidence event ids, the subagent tree, and links to the transcript, normalized events and raw capture in the archive |
 | Signals | Every signal in `signals/definitions.json` with its distribution, compared across agents, clients, projects, models or work kinds with a minimum-sample guard |
-| Tasks | Task/environment cards, full instructions, declared grader input/output contract, source evidence and expandable validation/audit; no agent results |
-| Evals | Current verified frozen task datasets, splits, exact versions and their tasks; older versions remain available separately |
-| Experiments | Frozen job setup, candidate models/scripts, seeds, explicit starts, cohort-bound results and every trial's grade, failure evidence and cleanup record |
+| Tasks | Every taskgen run with its per-trace decisions; task cards you can select and add to an eval; each task's problem, grader source, start commit, run-it commands and the trace evidence it cites |
+| Evals | Your curated evals: task count, source runs and projects, export command, and the task list (editable under `retro dashboard serve`) |
 | Data quality | Why sessions were excluded (by tag and rule, with examples), interactive vs automated share, unknown-event rate per host, missing or stale signals, and the latest sync run with its failures |
 
 The build reads only published files — catalog, signal and sync contracts plus
-benchmark taskset/release/evaluation metadata — never the normalized event
-stream. It does not embed hidden scorer source, accepted patches or candidate
-code. Rendered transcripts are linked in place and never copied. Private grader
-source, judge prompts and actual saved input/output JSON are available only
-through authenticated, on-demand localhost inspection, never static exports.
-Deterministic graders have code and input artifacts, not an LLM prompt.
+taskgen runs and evals. Task text, grader source and cited evidence excerpts pass
+through secret redaction before they are written to data shards. Rendered
+transcripts are linked in place and never copied.
 
 Warning panels have **Dismiss** and **Show dismissed warning** buttons. Dismissal
 is browser-local and applies to the exact warning set; new warnings reappear.
@@ -1167,13 +881,9 @@ only when a session's catalog fingerprint changes. `index.html` is a two-kilobyt
 
 ![Retro dashboard session drill-down](assets/dashboard-session.png)
 
-**Tasks** — frozen task environments mined from real sessions and how each hidden grader decides success:
+**Tasks** — taskgen runs, their accepted tasks, and selection into evals:
 
 ![Retro dashboard tasks](assets/dashboard-tasks.png)
-
-**Experiments** — saved agent runs bound to exact dataset versions, with verification status and explained warnings:
-
-![Retro dashboard experiments](assets/dashboard-experiments.png)
 
 **Data quality** — what the archive contains, why sessions were excluded and capture health per host:
 
@@ -1204,55 +914,17 @@ atomically, keeping at most two generations.
 retro dashboard view     # the same data in the terminal
 ```
 
-### Experiments and local controls
+### Local eval editing
 
 ```bash
-# Register trusted candidate configurations, then open the printed localhost URL.
-# This starts no agent/model jobs.
-retro dashboard serve \
-  --agent /path/to/candidate-a.json \
-  --agent /path/to/candidate-b.json
-
-# CLI alternative: freeze a plan, then explicitly start it.
-retro experiment create --id comparison-1 --title "Candidate comparison" \
-  --description "Which candidate preserves the requested behavior?" \
-  --dataset pilot/personal-v1/test \
-  --agent /path/to/candidate-a.json --agent /path/to/candidate-b.json \
-  --seeds 0,1,2
-retro experiment run comparison-1
-retro experiment show comparison-1 --json
-retro dashboard build
-
-# Optional finished-job export cleanup; task bundles and grade evidence stay intact.
-retro experiment cleanup comparison-1 --prune-artifacts
+retro dashboard serve            # rebuilds, then serves http://127.0.0.1:8877
 ```
 
-Repeat `--dataset` to include multiple frozen datasets. Each dataset has its own
-cohort; its agents share the exact tasks, split and seeds. Setup pins the suite
-hash, agent configuration hash and referenced assets. Changing those inputs
-after planning fails explicitly rather than using a different setup.
-
-The server binds only `127.0.0.1`, checks request origin/Host and a per-process
-control token, and accepts only registered agent IDs. UI-created jobs default to
-at most 100 requested trials and 3600-second timeout overrides; configure the
-trial cap with `--max-attempts`. Saving/viewing a plan never calls a model.
-Starting it is a separate explicit action and may incur charges. Ghostlab's
-configured sandbox backend must be available. The server stays open until an
-active job has finished and cleaned up.
-
-Jobs live in `rollout-memory/experiments/<id>/setup.json` and `job.json`, separate
-from frozen task datasets. Every candidate evaluation prompt carries
-`#retro:ignore` and experiment tags; the default catalog also recognizes proven
-historical Ghostlab provenance and its recorded descendants. Experiment traces
-remain inspectable but do not feed normal learning/mining/analysis workflows.
-Explicit inspection APIs and intentional catalog overrides remain available.
-
-Local duplicate workspaces/runtime inputs and known scorer staging copies are
-cleaned after a trial. Saved grades, attestations, input JSON and compact
-evidence remain; bulky exported candidates can be pruned explicitly after a job
-finishes. Ghostlab owns sandbox teardown. Retro never globally prunes Docker,
-OpenShell, task bundles or captured raw data. Automatic archive TTL is not
-implemented; Docker execution alone does not remove exported files on disk.
+The server binds only `127.0.0.1`, checks the request Host, Origin and
+`Sec-Fetch-Site`, and requires a per-process control token for every API call.
+It serves only `index.html`, `assets/` and `data/` from the published
+generation, and its only write actions are creating, renaming, editing and
+deleting evals under `rollout-memory/evals/`. It never runs an agent.
 
 ### Cost computation
 
@@ -1290,7 +962,7 @@ To add a model: add an empty entry under its name in the snapshot, then re-run `
 
 CI lives in `.github/workflows/ci.yml`. It runs on pushes and pull requests to
 `main`, installs core plus the OpenCode reference adapter across Python
-3.9-3.13, compiles the packages, smoke-tests extension diagnostics, runs both
+3.10-3.13, compiles the packages, smoke-tests extension diagnostics, runs both
 test suites, builds both wheel/sdist pairs, and validates them with
 `twine check`.
 

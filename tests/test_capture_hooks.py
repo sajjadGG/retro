@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 from retro import capture_hooks
 from retro.cli import app
 from retro.storage import Layout
-from tests.task_scorer_helpers import git
+from tests.git_helpers import git
 
 runner = CliRunner()
 LAUNCHER = ["/opt/retro/bin/python", "-m", "retro.capture_hooks"]

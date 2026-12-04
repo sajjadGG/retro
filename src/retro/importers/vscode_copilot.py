@@ -14,7 +14,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal, TypedDict, Union
+from typing import Any, Literal, TypedDict
 from urllib.parse import unquote, urlparse
 
 from ..schema import Actor, EventType, Host, NormalizedEvent, RawRef, write_events
@@ -30,7 +30,7 @@ VSCODE_COPILOT_USER_DIRS_ENV = "VSCODE_COPILOT_USER_DIRS"
 NORMALIZER_VERSION = 3
 
 CoreFormat = Literal["json", "jsonl"]
-ObjectPath = tuple[Union[str, int], ...]
+ObjectPath = tuple[str | int, ...]
 
 
 class _TranscriptCommon(TypedDict):

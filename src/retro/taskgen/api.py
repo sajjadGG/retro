@@ -39,8 +39,7 @@ class TaskGenMethod:
     description: str
     purpose: Purpose
     scorer: str
-    generate: TaskGenerator | None = None
-    cli: str | None = None
+    generate: TaskGenerator
     version: int = 1
 
     def __call__(
@@ -52,10 +51,6 @@ class TaskGenMethod:
         out_dir: Path | None = None,
         **options: Any,
     ) -> TaskGenResult:
-        if self.generate is None:
-            raise NotImplementedError(
-                f"taskgen method {self.name!r} is a staged pipeline; drive it with `{self.cli}`"
-            )
         target = out_dir if out_dir is not None else dataset.layout.benchmark_dir(taskset_id)
         return self.generate(dataset, taskset_id=taskset_id, out_dir=target, **options)
 
@@ -69,25 +64,15 @@ def register_taskgen(
     description: str,
     purpose: Purpose,
     scorer: str,
-    cli: str | None = None,
     version: int = 1,
 ) -> Callable[[TaskGenerator], TaskGenerator]:
     """Register ``fn`` as taskgen method ``name``."""
 
     def decorator(fn: TaskGenerator) -> TaskGenerator:
-        _add(TaskGenMethod(name, description, purpose, scorer, fn, cli, version))
+        _add(TaskGenMethod(name, description, purpose, scorer, fn, version))
         return fn
 
     return decorator
-
-
-def register_pipeline(
-    name: str, *, description: str, purpose: Purpose, scorer: str, cli: str, version: int = 1
-) -> TaskGenMethod:
-    """Register a multi-stage method that is driven from the CLI rather than one call."""
-    method = TaskGenMethod(name, description, purpose, scorer, None, cli, version)
-    _add(method)
-    return method
 
 
 def _add(method: TaskGenMethod) -> None:

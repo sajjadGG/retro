@@ -59,7 +59,7 @@ Signals and mining methods use decorator-based registration. To add a new one:
 ## How to build and test
 
 ```bash
-python3 -m venv .venv
+python3.13 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pip install -e "./adapters/retro-opencode[dev]"
 
@@ -82,7 +82,7 @@ python3 -m venv .venv
 
 ## Conventions
 
-- **Python ≥ 3.9.** Modules use `from __future__ import annotations`, so prefer `X | None` over `Optional[X]` except in runtime-reflected APIs such as Typer command callbacks.
+- **Python ≥ 3.10.** Modules use `from __future__ import annotations`, so prefer `X | None` over `Optional[X]` except in runtime-reflected APIs such as Typer command callbacks.
 - **No comments unless the why is non-obvious.** Code should be self-documenting.
 - **Tests required.** New signals, importers, and mining methods must have test coverage. Tests live in `tests/` and use pytest. Fixture JSONL files are in `tests/fixtures/`.
 - **Shared helpers live in `utils.py`.** Don't duplicate `event_text`, `iter_jsonl`, `truncate`, or `iter_messages` locally.
@@ -135,7 +135,7 @@ python3 -m venv .venv
 ### Adding a taskgen method
 
 1. Create `taskgen/methods/your_method/method.py` with `@register_taskgen(name, description=..., purpose=..., scorer=...)`.
-2. Consume traces only through `TraceDataset`; write only under `out_dir`.
+2. Consume traces only through `TraceDataset`; write only under `out_dir`, in the run layout `retro.taskgen.library` reads (`manifest.json` with `method`, `tasks.jsonl`, `decisions.jsonl`, `tasks/<task_id>/`) so the run shows up under Tasks and its tasks can be added to evals.
 3. Import it in `taskgen/methods/__init__.py`; promote helpers to `taskgen/common/` once a second method needs them.
 4. Add tests under `tests/test_taskgen_*.py`.
 

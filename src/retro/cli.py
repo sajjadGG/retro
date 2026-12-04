@@ -54,7 +54,7 @@ from .mining import (
 )
 from .renderer import render_file
 from .renormalize import parse_since, renormalize_archive
-from .schema import BUILTIN_HOSTS, Host, read_events
+from .schema import Host, read_events
 from .sdk import SessionDescriptor
 from .signals import REGISTRY as SIGNAL_REGISTRY
 from .signals import (
@@ -64,49 +64,11 @@ from .signals import (
     update_signals,
 )
 from .storage import Layout, default_layout
-from .taskgen import (
-    BenchmarkEvaluationResult,
-    build_time_consistent_benchmark,
-    evaluate_time_consistent_benchmark,
-    run_ghostlab_benchmark,
-)
 from .taskgen.common.git_state import (
     CaptureExistsError,
     GitError,
     capture_repository_state,
 )
-from .taskgen.methods.task_scorer.build import (
-    BuildConfigurationError,
-    TasksetBuildSummary,
-    build_taskset,
-    resolve_taskset_paths,
-)
-from .taskgen.methods.task_scorer.bundle import BundleError, bundle_taskset
-from .taskgen.methods.task_scorer.commit_sources import CommitLimits, CommitSourceError
-from .taskgen.methods.task_scorer.environment import DockerContainerRuntime, resolve_environment
-from .taskgen.methods.task_scorer.episodes import (
-    EpisodeError,
-    export_episodes,
-    materialize_episode,
-    score_episode,
-)
-from .taskgen.methods.task_scorer.ghostlab_cli import GhostlabError
-from .taskgen.methods.task_scorer.run import (
-    AgentSpec,
-    TasksetReportSummary,
-    TasksetRunSummary,
-    TaskVerificationError,
-    report_taskset,
-    run_taskset,
-)
-from .taskgen.methods.task_scorer.schema import ProjectEnvironment, SchemaError
-from .taskgen.methods.task_scorer.selection import (
-    EnvironmentResolver,
-    SelectionError,
-    SourceCandidate,
-    select_taskset,
-)
-from .taskgen.methods.task_scorer.suite import SuiteError, curate_taskset, load_policy, load_suite
 
 if TYPE_CHECKING:
     from .capture_hooks import HookChange
@@ -139,24 +101,18 @@ app.add_typer(signal_app, name="signal")
 
 taskgen_app = typer.Typer(
     no_args_is_help=True,
-    help="Generate scoreable eval/train tasksets T(D_t) from a dataset of rollouts D_t.",
+    help="Generate tasks T(D_t) from a dataset of rollouts D_t; each run is a set of tasks.",
 )
 app.add_typer(taskgen_app, name="taskgen")
-taskset_app = typer.Typer(
-    no_args_is_help=True,
-    help="Build and evaluate Git-backed implementation tasks with hidden scorers.",
-)
-taskgen_app.add_typer(taskset_app, name="taskset")
 
-experiment_app = typer.Typer(
+eval_app = typer.Typer(
     no_args_is_help=True,
-    help="Freeze experiment setup, explicitly run candidate agents and clean owned artifacts.",
+    help="Curate evals: named lists of tasks picked from taskgen runs.",
 )
-app.add_typer(experiment_app, name="experiment")
-
+app.add_typer(eval_app, name="eval")
 dashboard_app = typer.Typer(
     no_args_is_help=True,
-    help="Build the static dashboard or enable opt-in localhost experiment controls.",
+    help="Build the static dashboard, or serve it on localhost with eval editing.",
 )
 app.add_typer(dashboard_app, name="dashboard")
 
@@ -1097,1047 +1053,6 @@ def _included_mining_targets(
     ]
 
 
-# ---- benchmark ---------------------------------------------------------------
-
-
-def _print_selection_yield(counts: dict[str, Any]) -> None:
-    """Yield is a pipeline metric: report selected kinds, labels and rejections."""
-    for title, key in (
-        ("by kind", "by_kind"),
-        ("by outcome", "by_label"),
-        ("rejected", "by_code"),
-    ):
-        values = counts.get(key) or {}
-        if not values:
-            continue
-        rendered = ", ".join(f"{name}={value}" for name, value in values.items())
-        console.print(f"  {title}: {rendered}")
-
-
-@taskset_app.command("select")
-def taskset_select_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    host: Optional[str] = typer.Option(
-        None,
-        "--host",
-        help="claude|codex|copilot; omit to use selectors from the session file",
-    ),
-    session_file: Optional[Path] = typer.Option(
-        None,
-        "--session-file",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="One host/session-id selector per line",
-    ),
-    repo_root: Optional[Path] = typer.Option(
-        None,
-        "--repo-root",
-        exists=True,
-        file_okay=False,
-        resolve_path=True,
-        help="Current checkout for relocated trajectories; exact captured Git proof is still required",
-    ),
-    environment_file: Optional[Path] = typer.Option(
-        None,
-        "--environment-file",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="Validated retro-project-environment-v1 contract",
-    ),
-    environment_config: Optional[Path] = typer.Option(
-        None,
-        "--environment-config",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="External retro-environment-config-v1 to build and validate",
-    ),
-    container_runtime_bin: str = typer.Option(
-        "docker",
-        "--container-runtime-bin",
-        help="Docker-compatible binary used to build and validate project environments",
-    ),
-    ci_base_image: Optional[str] = typer.Option(
-        None,
-        "--ci-base-image",
-        help="Pinned image digest used for CI-derived commands",
-    ),
-    repolaunch_bin: Optional[Path] = typer.Option(
-        None,
-        "--repolaunch-bin",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="Explicit RepoLaunch executable used only as the final resolver",
-    ),
-    build_network_allowlist: str = typer.Option(
-        "",
-        "--build-network-allowlist",
-        help="Comma-separated environment-build egress destinations",
-    ),
-    build_network_name: Optional[str] = typer.Option(
-        None,
-        "--build-network-name",
-        help="Explicit egress-filtered Docker network enforcing the build allowlist",
-    ),
-    allow_unvalidated_environment: bool = typer.Option(
-        False,
-        "--allow-unvalidated-environment",
-        help="Record source eligibility without publishing buildable tasks",
-    ),
-    allow_reconstruction: bool = typer.Option(
-        False,
-        "--allow-reconstruction",
-        help="Opt in to fully verified anchored reconstruction when exact start proof is absent",
-    ),
-    branch: str = typer.Option("HEAD", "--branch", help="Project branch containing durable outcomes"),
-    stability_horizon_days: int = typer.Option(
-        7,
-        "--stability-horizon-days",
-        min=0,
-        help="Days an outcome must survive without a revert",
-    ),
-    sources: str = typer.Option(
-        "sessions",
-        "--sources",
-        help="sessions|commits|both; commits mine your own Git history for task sources",
-    ),
-    strategy: str = typer.Option(
-        "stratified",
-        "--strategy",
-        help="stratified (repo/work-kind/size strata, outcome-informed) or lexicographic",
-    ),
-    seed: int = typer.Option(0, "--seed", min=0, help="Seed for deterministic stratified sampling"),
-    max_per_repo: Optional[int] = typer.Option(
-        None,
-        "--max-per-repo",
-        min=1,
-        help="Cap on selected sources per repository; defaults to 25% of --limit when limiting",
-    ),
-    limit: Optional[int] = typer.Option(
-        None, "--limit", min=1, help="Maximum number of selected sources"
-    ),
-    commit_repo: Optional[list[Path]] = typer.Option(
-        None,
-        "--commit-repo",
-        exists=True,
-        file_okay=False,
-        resolve_path=True,
-        help="Repository to mine commits from; repeatable, defaults to catalog repositories",
-    ),
-    commit_window_days: int = typer.Option(
-        180, "--commit-window-days", min=1, help="Only mine commits from the last N days"
-    ),
-    commit_max_files: int = typer.Option(
-        50, "--commit-max-files", min=1, help="Skip commits touching more files than this"
-    ),
-    commit_max_lines: int = typer.Option(
-        2000, "--commit-max-lines", min=1, help="Skip commits changing more lines than this"
-    ),
-    commit_scan_limit: int = typer.Option(
-        200, "--commit-scan-limit", min=1, help="Commits examined per repository"
-    ),
-    commit_link_window_hours: float = typer.Option(
-        6.0,
-        "--commit-link-window-hours",
-        min=0.0,
-        help="Link a captured session to a commit it precedes by at most this many hours",
-    ),
-    commit_include_merges: bool = typer.Option(
-        False,
-        "--commit-include-merges",
-        help="Also mine merge commits, anchored on their first parent",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Select proven Git-backed sources and record every rejection."""
-    lay = _layout(root)
-    resolved_host = (
-        None
-        if host is None or host in ("*", "all")
-        else _expand_builtin_host(host)
-    )
-    if environment_file is not None and environment_config is not None:
-        raise typer.BadParameter(
-            "--environment-file and --environment-config are mutually exclusive"
-        )
-    environment_resolver: EnvironmentResolver | None = None
-    if environment_file is None and not allow_unvalidated_environment:
-        runtime = DockerContainerRuntime(
-            binary=container_runtime_bin,
-            allowlisted_network=build_network_name,
-        )
-        allowlist = tuple(
-            destination.strip()
-            for destination in build_network_allowlist.split(",")
-            if destination.strip()
-        )
-
-        def automatic_environment_resolver(candidate: SourceCandidate) -> ProjectEnvironment:
-            return resolve_environment(
-                candidate,
-                runtime=runtime,
-                explicit_config=environment_config,
-                repolaunch_binary=repolaunch_bin,
-                ci_base_image=ci_base_image,
-                network_allowlist=allowlist,
-                logs_dir=(
-                    lay.benchmark_taskset_dir(name)
-                    / "environment-runs"
-                    / candidate.source_id
-                ),
-            )
-
-        environment_resolver = automatic_environment_resolver
-
-    try:
-        result = select_taskset(
-            layout=lay,
-            name=name,
-            host=resolved_host,
-            session_file=session_file,
-            environment_file=environment_file,
-            environment_resolver=environment_resolver,
-            require_environment=not allow_unvalidated_environment,
-            branch=branch,
-            stability_horizon_days=stability_horizon_days,
-            repo_root=repo_root,
-            allow_reconstruction=allow_reconstruction,
-            sources=sources,
-            strategy=strategy,
-            seed=seed,
-            max_per_repo=max_per_repo,
-            limit=limit,
-            commit_repos=list(commit_repo or []) or None,
-            commit_limits=CommitLimits(
-                window_days=commit_window_days,
-                max_files=commit_max_files,
-                max_lines=commit_max_lines,
-                scan_limit=commit_scan_limit,
-                link_window_hours=commit_link_window_hours,
-                include_merges=commit_include_merges,
-            ),
-        )
-    except (SelectionError, SchemaError, CommitSourceError) as exc:
-        console.print(f"[red]taskset selection failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    counts = result.result.to_dict()["counts"]
-    console.print(
-        f"[green]selected {counts['selected']} source(s); "
-        f"rejected {counts['rejected']}[/green]"
-    )
-    _print_selection_yield(counts)
-    if result.path is not None:
-        console.print(f"  selection: {result.path}")
-
-
-@taskset_app.command("bundle")
-def taskset_bundle_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    selected_only: bool = typer.Option(
-        True,
-        "--selected-only/--reselect",
-        help="Bundle the recorded selection or select inputs again",
-    ),
-    host: Optional[str] = typer.Option(None, "--host", help="Host used with --reselect"),
-    repo_root: Optional[Path] = typer.Option(
-        None, "--repo-root", exists=True, file_okay=False, resolve_path=True,
-        help="Current checkout for relocated trajectories; defaults to the selection's explicit checkout",
-    ),
-    session_file: Optional[Path] = typer.Option(
-        None,
-        "--session-file",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="Session selectors used with --reselect",
-    ),
-    environment_file: Optional[Path] = typer.Option(
-        None,
-        "--environment-file",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="Validated environment contract; defaults to the selection's contract",
-    ),
-    allow_unvalidated_environment: bool = typer.Option(
-        False,
-        "--allow-unvalidated-environment",
-        help="Allow unvalidated diagnostic bundles that cannot be published",
-    ),
-    branch: str = typer.Option("HEAD", "--branch", help="Project branch containing outcomes"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Materialize deterministic immutable SourceBundles for selected rollouts."""
-    lay = _layout(root)
-    resolved_host = (
-        None
-        if host is None or host in ("*", "all")
-        else _expand_builtin_host(host)
-    )
-    try:
-        result = bundle_taskset(
-            layout=lay,
-            name=name,
-            selected_only=selected_only,
-            host=resolved_host,
-            session_file=session_file,
-            environment_file=environment_file,
-            require_environment=not allow_unvalidated_environment,
-            branch=branch,
-            repo_root=repo_root,
-        )
-    except (BundleError, SelectionError, SchemaError) as exc:
-        console.print(f"[red]taskset bundling failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    counts = result.to_dict()["counts"]
-    console.print(
-        f"[green]bundled or reused {counts['bundled']} source(s); "
-        f"skipped {counts['skipped']}[/green]"
-    )
-    if result.path is not None:
-        console.print(f"  report: {result.path}")
-
-
-@taskset_app.command("build")
-def taskset_build_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    ghostlab_bin: Optional[str] = typer.Option(
-        None,
-        "--ghostlab-bin",
-        help="Ghostlab executable name/path; defaults to RETRO_GHOSTLAB_BIN or PATH",
-    ),
-    task_definer_agent: Path = typer.Option(
-        ...,
-        "--task-definer-agent",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-    ),
-    scorer_builder_agent: Path = typer.Option(
-        ...,
-        "--scorer-builder-agent",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-    ),
-    scorer_auditor_agent: Path = typer.Option(
-        ...,
-        "--scorer-auditor-agent",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-    ),
-    adjacent_per_replay: int = typer.Option(
-        0,
-        "--adjacent-per-replay",
-        min=0,
-        max=1,
-        help="Adjacent tasks per accepted replay task",
-    ),
-    source_id: Optional[list[str]] = typer.Option(
-        None,
-        "--source-id",
-        help="Build only these source IDs; may be repeated",
-    ),
-    build_id: Optional[str] = typer.Option(None, "--build-id", help="Explicit resumable build ID"),
-    repeatability_runs: int = typer.Option(
-        3,
-        "--repeatability-runs",
-        min=3,
-        help="Validation executions for deterministic, performance, and judge components",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Generate, lint, validate, audit, and publish hidden-scorer tasks."""
-    lay = _layout(root)
-    try:
-        result = build_taskset(
-            lay,
-            name,
-            ghostlab_bin,
-            task_definer_agent,
-            scorer_builder_agent,
-            scorer_auditor_agent,
-            adjacent_per_replay,
-            source_ids=source_id,
-            build_id=build_id,
-            repeatability_runs=repeatability_runs,
-        )
-    except (BuildConfigurationError, GhostlabError, TaskVerificationError) as exc:
-        console.print(f"[red]taskset build failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    _print_taskset_build(result)
-
-
-@taskset_app.command("curate")
-def taskset_curate_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    suite_id: Optional[str] = typer.Option(
-        None, "--suite", help="Immutable release ID; defaults to input hash",
-    ),
-    policy: Optional[Path] = typer.Option(
-        None, "--policy", exists=True, dir_okay=False, resolve_path=True,
-        help="Curation policy with grouped splits, task families and user priorities; default is test-only",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Freeze validated tasks into a provenance-gated train/evaluation release."""
-    try:
-        suite = curate_taskset(_layout(root), name, suite_id=suite_id, policy=load_policy(policy))
-    except (SuiteError, SchemaError, BuildConfigurationError, GhostlabError, OSError) as exc:
-        console.print(f"[red]taskset curation failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    console.print_json(json.dumps(suite.manifest, ensure_ascii=False))
-    console.print(f"[green]Frozen suite:[/green] {suite.path}")
-
-
-@taskset_app.command("export")
-def taskset_export_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    suite_id: str = typer.Option(..., "--suite", help="Frozen curated suite"),
-    output: Path = typer.Option(..., "--out", resolve_path=True, help="New immutable export directory"),
-    split: str = typer.Option(
-        "train", "--split", help="train|validation|test; never defaults to held-out data",
-    ),
-    include_rewards: bool = typer.Option(
-        False, "--include-rewards",
-        help="Include hidden verifiers in private/ for a trusted training harness",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Export pinned actor inputs and optional separately stored verifier packages."""
-    try:
-        suite = load_suite(resolve_taskset_paths(_layout(root), name), suite_id)
-        manifest = export_episodes(suite, output, split=split, include_rewards=include_rewards)
-    except (
-        EpisodeError, SuiteError, SchemaError, TaskVerificationError,
-        BuildConfigurationError, GhostlabError, OSError,
-    ) as exc:
-        console.print(f"[red]taskset export failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    console.print_json(json.dumps(manifest, ensure_ascii=False))
-    if include_rewards:
-        console.print(
-            "[yellow]private/ contains hidden reward code; mount it only in the trusted scorer.[/yellow]"
-        )
-    console.print("[yellow]Pinned container images are referenced, not bundled in this export.[/yellow]")
-
-
-@taskset_app.command("reset")
-def taskset_reset_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    suite_id: str = typer.Option(..., "--suite", help="Frozen curated suite"),
-    task_id: str = typer.Option(..., "--task-id", help="Task to materialize"),
-    output: Path = typer.Option(..., "--out", resolve_path=True, help="New episode directory"),
-    split: str = typer.Option("train", "--split", help="Required split membership: train|validation|test"),
-    seed: int = typer.Option(0, "--seed", min=0, help="Episode seed"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Reset a fresh Git-free workspace; setup and commands run only through Ghostlab."""
-    try:
-        suite = load_suite(resolve_taskset_paths(_layout(root), name), suite_id)
-        observation = materialize_episode(suite, task_id, output, split=split, seed=seed)
-    except (
-        EpisodeError, SuiteError, SchemaError, TaskVerificationError,
-        BuildConfigurationError, GhostlabError, OSError,
-    ) as exc:
-        console.print(f"[red]episode reset failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    console.print_json(json.dumps(observation, ensure_ascii=False))
-
-
-@taskset_app.command("reward")
-def taskset_reward_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    suite_id: str = typer.Option(..., "--suite", help="Frozen curated suite"),
-    task_id: str = typer.Option(..., "--task-id", help="Task to grade"),
-    candidate: Path = typer.Option(
-        ..., "--candidate", exists=True, resolve_path=True,
-        help="Terminal workspace or exported candidate archive",
-    ),
-    output: Path = typer.Option(..., "--out", resolve_path=True, help="New private reward-run directory"),
-    split: str = typer.Option("train", "--split", help="Required split membership: train|validation|test"),
-    seed: int = typer.Option(0, "--seed", min=0, help="Episode seed"),
-    ghostlab_bin: Optional[str] = typer.Option(None, "--ghostlab-bin", help="Ghostlab executable"),
-    trace: Optional[Path] = typer.Option(
-        None, "--trace", exists=True, dir_okay=False, resolve_path=True,
-        help="Optional terminal-agent event trace",
-    ),
-    resources: Optional[Path] = typer.Option(
-        None, "--resources", exists=True, dir_okay=False, resolve_path=True,
-        help="Optional recorded resource usage passed to the scorer",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Return an attested terminal reward; infrastructure failure has no numeric reward."""
-    try:
-        suite = load_suite(resolve_taskset_paths(_layout(root), name), suite_id)
-        reward = score_episode(
-            suite, task_id, candidate, output, split=split, seed=seed, ghostlab_bin=ghostlab_bin,
-            trace_path=trace, resource_usage_path=resources,
-        )
-    except (
-        EpisodeError, SuiteError, SchemaError, TaskVerificationError,
-        BuildConfigurationError, GhostlabError, OSError,
-    ) as exc:
-        console.print(f"[red]episode reward failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    console.print_json(json.dumps(reward, ensure_ascii=False))
-    if reward["status"] != "scored":
-        raise typer.Exit(1)
-
-
-@taskset_app.command("run")
-def taskset_run_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    agent: Path = typer.Option(
-        ...,
-        "--agent",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="Candidate Ghostlab agent configuration",
-    ),
-    seeds: str = typer.Option("0", "--seeds", help="Comma-separated non-negative seeds"),
-    ghostlab_bin: Optional[str] = typer.Option(
-        None,
-        "--ghostlab-bin",
-        help="Ghostlab executable name/path; defaults to RETRO_GHOSTLAB_BIN or PATH",
-    ),
-    eval_id: Optional[str] = typer.Option(
-        None,
-        "--eval",
-        help="Evaluation ID; latest continues the latest, new starts a fresh evaluation",
-    ),
-    task_id: Optional[list[str]] = typer.Option(
-        None,
-        "--task-id",
-        help="Run only these task IDs; may be repeated",
-    ),
-    suite_id: Optional[str] = typer.Option(
-        None, "--suite", help="Evaluate immutable curated inputs rather than the active task pool",
-    ),
-    split: Optional[str] = typer.Option(
-        None, "--split", help="Curated split: train|validation|test; --suite defaults to test",
-    ),
-    force: bool = typer.Option(False, "--force", help="Re-run existing hash-identical attempts"),
-    token_budget: Optional[list[float]] = typer.Option(
-        None,
-        "--token-budget",
-        min=0,
-        help="Report score under this token budget; may be repeated",
-    ),
-    wall_time_budget_ms: Optional[list[float]] = typer.Option(
-        None,
-        "--wall-time-budget-ms",
-        min=0,
-        help="Report score under this wall-time budget; may be repeated",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Run one candidate agent on fresh task bases and score every attempt."""
-    lay = _layout(root)
-    try:
-        result = run_taskset(
-            lay,
-            name,
-            agent,
-            seeds,
-            ghostlab_bin,
-            eval_id=eval_id,
-            task_ids=task_id,
-            force=force,
-            token_budgets=tuple(token_budget or ()),
-            wall_time_budgets_ms=tuple(wall_time_budget_ms or ()),
-            suite_id=suite_id,
-            split=split,
-        )
-    except (TaskVerificationError, BuildConfigurationError, GhostlabError, SuiteError) as exc:
-        console.print(f"[red]taskset run failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    _print_taskset_run(result)
-
-
-@taskset_app.command("report")
-def taskset_report_cmd(
-    name: str = typer.Option(..., "--name", help="Taskset name"),
-    eval_id: str = typer.Option("latest", "--eval", help="Evaluation ID or latest"),
-    token_budget: Optional[list[float]] = typer.Option(
-        None,
-        "--token-budget",
-        min=0,
-        help="Report score under this token budget; may be repeated",
-    ),
-    wall_time_budget_ms: Optional[list[float]] = typer.Option(
-        None,
-        "--wall-time-budget-ms",
-        min=0,
-        help="Report score under this wall-time budget; may be repeated",
-    ),
-    json_output: bool = typer.Option(False, "--json", help="Emit the complete report as JSON"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Render source-normalized scores and invalid-run accounting."""
-    lay = _layout(root)
-    try:
-        result = report_taskset(
-            lay,
-            name,
-            eval_id,
-            token_budgets=tuple(token_budget or ()),
-            wall_time_budgets_ms=tuple(wall_time_budget_ms or ()),
-        )
-    except (TaskVerificationError, BuildConfigurationError, SuiteError) as exc:
-        console.print(f"[red]taskset report failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    if json_output:
-        console.print_json(json.dumps(result.to_dict(), ensure_ascii=False))
-    else:
-        _print_taskset_report(result)
-
-
-def _print_rows(title: str, rows: list[dict[str, object]]) -> None:
-    if not rows:
-        return
-    table = Table(title=title)
-    columns = list(rows[0])
-    for column in columns:
-        table.add_column(column.replace("_", " "))
-    for row in rows:
-        table.add_row(*(str(row.get(column, "")) for column in columns))
-    console.print(table)
-
-
-def _print_taskset_build(result: TasksetBuildSummary) -> None:
-    console.print(
-        f"[green]published {result.published} task(s) from "
-        f"{result.sources_ok}/{result.sources_total} source(s)[/green]"
-    )
-    _print_rows("Taskset build sources", result.source_rows())
-    _print_rows("Published tasks", result.task_rows())
-    _print_rows("Rejections", result.rejection_rows())
-    console.print(f"  build:  {result.build_dir}")
-    console.print(f"  report: {result.report_path}")
-
-
-def _print_taskset_run(result: TasksetRunSummary) -> None:
-    score = "n/a" if result.benchmark_score is None else f"{result.benchmark_score:.3f}"
-    console.print(
-        f"[green]evaluation {result.eval_id}: score {score}, "
-        f"coverage {result.coverage:.1%}, reused {result.reused_attempts}[/green]"
-    )
-    _print_rows("Attempts", result.attempt_rows())
-    _print_rows("Attempt errors", result.error_rows())
-    console.print(f"  report: {result.results_path}")
-
-
-def _print_taskset_report(result: TasksetReportSummary) -> None:
-    _print_rows(f"Taskset report: {result.eval_id}", result.agent_rows())
-    _print_rows("Sources", result.source_rows())
-    _print_rows("Tasks", result.task_rows())
-    _print_rows("Components", result.component_rows())
-    _print_rows("Resources", result.resource_rows())
-    _print_rows("Budget conditionals", result.budget_rows())
-    _print_rows("Invalid attempts", result.error_rows())
-    console.print(f"[green]wrote report to {result.results_path}[/green]")
-
-
-def _print_experiment(record: dict[str, Any], json_output: bool) -> None:
-    from .dashboard.benchmarks import project_experiment
-
-    public = project_experiment(record)
-    if json_output:
-        console.print_json(json.dumps(public, ensure_ascii=False))
-        return
-    console.print(f"experiment: {public['experiment_id']} · {public['status']}")
-    console.print(f"  {public['title']}")
-    console.print(
-        f"  datasets={len(public['datasets'])} agents={len(public['agents'])} "
-        f"requested trials={public['requested_attempts']} seeds={','.join(map(str, public['seeds']))}"
-    )
-    if public["error"]:
-        console.print(f"[red]  {public['error']}[/red]")
-    if public["cleanup"]:
-        console.print(f"  cleanup: {json.dumps(public['cleanup'], ensure_ascii=False)}")
-
-
-@experiment_app.command("create")
-def experiment_create_cmd(
-    title: str = typer.Option(..., "--title", help="Name of the experiment"),
-    dataset: list[str] = typer.Option(
-        ..., "--dataset", help="NAME/SUITE or NAME/SUITE/SPLIT; may be repeated",
-    ),
-    agent: list[Path] = typer.Option(
-        ..., "--agent", exists=True, dir_okay=False, resolve_path=True,
-        help="Candidate Ghostlab config; may be repeated",
-    ),
-    description: str = typer.Option("", "--description", help="Question or hypothesis being tested"),
-    seeds: str = typer.Option("0,1,2", "--seeds", help="Comma-separated distinct non-negative seeds"),
-    experiment_id: Optional[str] = typer.Option(None, "--id", help="Optional path-safe experiment ID"),
-    agent_timeout: Optional[float] = typer.Option(None, "--agent-timeout", min=0.001),
-    scorer_timeout: Optional[float] = typer.Option(None, "--scorer-timeout", min=0.001),
-    json_output: bool = typer.Option(False, "--json", help="Emit safe setup/progress JSON"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Save an immutable plan; this command never starts a model."""
-    from .taskgen.methods.task_scorer.experiments import ExperimentError, create_experiment
-    from .taskgen.methods.task_scorer.run import parse_seeds
-
-    selections = []
-    for value in dataset:
-        parts = value.split("/")
-        if len(parts) not in (2, 3) or not all(parts):
-            raise typer.BadParameter("dataset must be NAME/SUITE[/SPLIT]")
-        selections.append({
-            "name": parts[0], "suite_id": parts[1], "split": parts[2] if len(parts) == 3 else "test",
-        })
-    try:
-        record = create_experiment(
-            _layout(root), title=title, description=description, datasets=selections,
-            agents=[AgentSpec.from_path(path) for path in agent], seeds=parse_seeds(seeds),
-            experiment_id=experiment_id, aut_timeout_seconds=agent_timeout,
-            scorer_timeout_seconds=scorer_timeout,
-        )
-    except (ExperimentError, TaskVerificationError, GhostlabError, OSError) as exc:
-        console.print(f"[red]experiment planning failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    _print_experiment(record, json_output)
-    if not json_output:
-        console.print("Plan saved. No model was called. Use retro experiment run to explicitly start it.")
-
-
-@experiment_app.command("list")
-def experiment_list_cmd(
-    json_output: bool = typer.Option(False, "--json", help="Emit safe job summaries"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """List experiment jobs separately from task datasets."""
-    from .dashboard.benchmarks import project_experiment
-    from .taskgen.methods.task_scorer.experiments import ExperimentError, list_experiments
-
-    try:
-        records = list_experiments(_layout(root))
-    except (ExperimentError, OSError) as exc:
-        console.print(f"[red]experiment listing failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    if json_output:
-        console.print_json(json.dumps([project_experiment(record) for record in records], ensure_ascii=False))
-    else:
-        for record in records:
-            _print_experiment(record, False)
-        if not records:
-            console.print("No experiment jobs.")
-
-
-@experiment_app.command("show")
-def experiment_show_cmd(
-    experiment_id: str = typer.Argument(..., help="Saved experiment ID"),
-    json_output: bool = typer.Option(False, "--json", help="Emit safe setup/progress JSON"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Inspect a frozen job and its progress without starting agents."""
-    from .taskgen.methods.task_scorer.experiments import ExperimentError, load_experiment
-
-    try:
-        record = load_experiment(_layout(root), experiment_id)
-    except (ExperimentError, OSError) as exc:
-        console.print(f"[red]experiment inspection failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    _print_experiment(record, json_output)
-
-
-@experiment_app.command("run")
-def experiment_run_cmd(
-    experiment_id: str = typer.Argument(..., help="Saved experiment ID"),
-    ghostlab_bin: Optional[str] = typer.Option(None, "--ghostlab-bin", help="Ghostlab executable name/path"),
-    json_output: bool = typer.Option(False, "--json", help="Emit safe setup/progress JSON"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Explicitly start/resume a planned job; model charges may apply."""
-    from .taskgen.methods.task_scorer.experiments import ExperimentError, run_experiment
-
-    try:
-        record = run_experiment(_layout(root), experiment_id, ghostlab=ghostlab_bin)
-    except (ExperimentError, TaskVerificationError, GhostlabError, OSError) as exc:
-        console.print(f"[red]experiment run failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    _print_experiment(record, json_output)
-    if record["status"] == "failed" or record.get("summary", {}).get("error_attempts", 0):
-        raise typer.Exit(1)
-
-
-@experiment_app.command("cleanup")
-def experiment_cleanup_cmd(
-    experiment_id: str = typer.Argument(..., help="Saved finished/interrupted experiment ID"),
-    prune_artifacts: bool = typer.Option(
-        False, "--prune-artifacts", help="Also delete this job's owned bulky candidate exports",
-    ),
-    json_output: bool = typer.Option(False, "--json", help="Emit safe cleanup/progress JSON"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Clean only owned experiment artifacts; retain task bundles, grades and evidence."""
-    from .taskgen.methods.task_scorer.experiments import ExperimentError, cleanup_experiment
-
-    try:
-        record = cleanup_experiment(_layout(root), experiment_id, prune_artifacts=prune_artifacts)
-    except (ExperimentError, OSError) as exc:
-        console.print(f"[red]experiment cleanup failed: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    _print_experiment(record, json_output)
-    if record.get("cleanup", {}).get("errors"):
-        raise typer.Exit(1)
-
-
-@taskgen_app.command("build")
-def benchmark_build_cmd(
-    benchmark_id: str = typer.Argument(..., help="Immutable benchmark version identifier"),
-    project: Path = typer.Option(
-        ...,
-        "--project",
-        exists=True,
-        file_okay=False,
-        resolve_path=True,
-        help="Local git repository represented by the rollout tasks",
-    ),
-    cutoff: str = typer.Option(
-        ...,
-        "--cutoff",
-        help="Timezone-aware T0; knowledge and repository state stop here",
-    ),
-    end: str = typer.Option(
-        ...,
-        "--end",
-        help="Timezone-aware inclusive T1 for generated task episodes",
-    ),
-    host: str = typer.Option(
-        "*",
-        "--host",
-        help="claude|codex|copilot|*",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Generate four prompt variants and hidden file truth from future rollout episodes."""
-    lay = _layout(root)
-    result = build_time_consistent_benchmark(
-        lay,
-        benchmark_id=benchmark_id,
-        project_root=project,
-        cutoff_time=cutoff,
-        end_time=end,
-        hosts=_expand_builtin_hosts(host),
-    )
-    console.print(
-        f"[green]built {result.benchmark_id} with {result.task_count} tasks[/green]"
-    )
-    console.print(f"  snapshot:    {result.snapshot_commit}")
-    console.print(f"  benchmark:   {result.path}")
-    console.print(f"  diagnostics: {result.observed_predictions_path}")
-
-
-@taskgen_app.command("evaluate")
-def benchmark_evaluate_cmd(
-    benchmark_id: str = typer.Argument(..., help="Benchmark version identifier"),
-    predictions: Path = typer.Argument(
-        ...,
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="JSONL file containing predicted repository-relative file sets",
-    ),
-    run_id: Optional[str] = typer.Option(
-        None,
-        "--run-id",
-        help="Immutable run identifier; defaults to the current UTC timestamp",
-    ),
-    allow_partial: bool = typer.Option(
-        False,
-        "--allow-partial",
-        help="Allow a condition/model/prompt group to omit benchmark tasks",
-    ),
-    baseline_condition: str = typer.Option(
-        "baseline",
-        "--baseline-condition",
-        help="Condition name used as the matched-comparison baseline",
-    ),
-    augmented_condition: str = typer.Option(
-        "augmented",
-        "--augmented-condition",
-        help="Condition name used as the matched-comparison treatment",
-    ),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Score file predictions with exact precision, recall, F1, and matched deltas."""
-    lay = _layout(root)
-    result = evaluate_time_consistent_benchmark(
-        lay,
-        benchmark_id=benchmark_id,
-        predictions_path=predictions,
-        run_id=run_id,
-        allow_partial=allow_partial,
-        baseline_condition=baseline_condition,
-        augmented_condition=augmented_condition,
-    )
-    _print_benchmark_evaluation(result)
-
-
-@taskgen_app.command("run")
-def benchmark_run_cmd(
-    benchmark_id: str = typer.Argument(..., help="Benchmark version identifier"),
-    model: str = typer.Option(..., "--model", help="GitHub Copilot model identifier"),
-    run_id: str = typer.Option(..., "--run-id", help="Immutable evaluation run identifier"),
-    prompt_level: str = typer.Option(
-        "contextual",
-        "--prompt-level",
-        help="minimal|concise|contextual|guided",
-    ),
-    condition: str = typer.Option(
-        "baseline",
-        "--condition",
-        help="Condition label stored with every prediction",
-    ),
-    workers: int = typer.Option(
-        2,
-        "--workers",
-        min=1,
-        help="Concurrent OpenShell sandboxes",
-    ),
-    timeout_seconds: int = typer.Option(
-        600,
-        "--timeout",
-        min=1,
-        help="Per-task model timeout in seconds",
-    ),
-    attempts: int = typer.Option(
-        1,
-        "--attempts",
-        min=1,
-        help="Maximum independent sandbox attempts per task",
-    ),
-    reasoning_effort: str = typer.Option(
-        "medium",
-        "--effort",
-        help="Copilot reasoning effort",
-    ),
-    context: str = typer.Option(
-        "default",
-        "--context",
-        help="Copilot context tier",
-    ),
-    credential_env: str = typer.Option(
-        "COPILOT_GITHUB_TOKEN",
-        "--credential-env",
-        help="Allowlisted environment variable containing a Copilot-capable token",
-    ),
-    use_git_credential: bool = typer.Option(
-        False,
-        "--use-git-credential",
-        help="Explicitly request a GitHub token from Git's credential helper",
-    ),
-    sandbox_image: Optional[Path] = typer.Option(
-        None,
-        "--sandbox-image",
-        exists=True,
-        dir_okay=False,
-        resolve_path=True,
-        help="Override the packaged OpenShell Copilot Dockerfile",
-    ),
-    cpu: str = typer.Option("2", "--cpu", help="CPU limit for each sandbox"),
-    memory: str = typer.Option("4Gi", "--memory", help="Memory limit for each sandbox"),
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """Run benchmark tasks through GitHub Copilot inside GhostLab OpenShell."""
-    lay = _layout(root)
-    result = run_ghostlab_benchmark(
-        lay,
-        benchmark_id=benchmark_id,
-        run_id=run_id,
-        model=model,
-        prompt_level=prompt_level,
-        condition=condition,
-        workers=workers,
-        timeout_seconds=timeout_seconds,
-        attempts=attempts,
-        reasoning_effort=reasoning_effort,
-        context=context,
-        credential_env=credential_env,
-        use_git_credential=use_git_credential,
-        sandbox_image=sandbox_image,
-        cpu=cpu,
-        memory=memory,
-    )
-    _print_benchmark_evaluation(result.evaluation)
-    console.print(
-        f"[green]completed {result.task_count} independent GhostLab/OpenShell tasks[/green]"
-    )
-
-
-def _print_benchmark_evaluation(result: BenchmarkEvaluationResult) -> None:
-    table = Table(title=f"Benchmark evaluation: {result.run_id}")
-    for column in ("condition", "model", "prompt", "tasks", "macro F1", "exact match"):
-        table.add_column(column)
-    for aggregate in result.aggregate:
-        table.add_row(
-            aggregate["condition"],
-            aggregate["model"],
-            aggregate["prompt_level"],
-            str(aggregate["task_count"]),
-            f"{aggregate['macro_f1']:.3f}",
-            f"{aggregate['exact_match_rate']:.3f}",
-        )
-    console.print(table)
-    for comparison in result.paired_comparisons:
-        console.print(
-            "  matched delta "
-            f"{comparison['model']}/{comparison['prompt_level']}: "
-            f"{comparison['mean_file_f1_delta']:+.3f} "
-            f"({comparison['matched_task_count']} tasks)"
-        )
-    console.print(f"[green]wrote immutable run to {result.path}[/green]")
-
-
-@taskgen_app.command("list")
-def benchmark_list_cmd(
-    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
-) -> None:
-    """List locally generated benchmark versions."""
-    lay = _layout(root)
-    table = Table(title="Benchmarks")
-    table.add_column("id")
-    table.add_column("method")
-    table.add_column("tasks")
-    table.add_column("cutoff")
-    for benchmark_dir in sorted(path for path in lay.benchmarks_dir().iterdir() if path.is_dir()):
-        manifest_path = benchmark_dir / "manifest.json"
-        if not manifest_path.is_file():
-            continue
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            console.print(
-                f"[yellow]skipping invalid benchmark manifest {manifest_path}: {exc}[/yellow]"
-            )
-            continue
-        if not isinstance(manifest, dict):
-            console.print(
-                f"[yellow]skipping non-object benchmark manifest {manifest_path}[/yellow]"
-            )
-            continue
-        source = manifest.get("source")
-        source = source if isinstance(source, dict) else {}
-        temporal = manifest.get("temporal_contract")
-        temporal = temporal if isinstance(temporal, dict) else {}
-        table.add_row(
-            str(manifest.get("benchmark_id", benchmark_dir.name)),
-            str(manifest.get("method", "unknown")),
-            str(source.get("task_count", "?")),
-            str(temporal.get("knowledge_and_snapshot_at_or_before", "?")),
-        )
-    console.print(table)
-
-
 @taskgen_app.command("methods")
 def taskgen_methods_cmd() -> None:
     """List registered taskgen methods T."""
@@ -2147,14 +1062,9 @@ def taskgen_methods_cmd() -> None:
     table.add_column("name")
     table.add_column("purpose")
     table.add_column("scorer")
-    table.add_column("drive with")
+    table.add_column("description")
     for method in list_methods():
-        table.add_row(
-            method.name,
-            method.purpose,
-            method.scorer,
-            method.cli or "retro.taskgen.generate(...)",
-        )
+        table.add_row(method.name, method.purpose, method.scorer, method.description)
     console.print(table)
 
 
@@ -2225,6 +1135,230 @@ def taskgen_traces_cmd(
     console.print(table)
 
 
+@taskgen_app.command("generate")
+def taskgen_generate_cmd(
+    run_id: str = typer.Argument(..., help="Id for this generation run (benchmarks/<run_id>)."),
+    method: str = typer.Option("one-shot", "--method", help="Registered taskgen method."),
+    key: Optional[list[str]] = typer.Option(None, "--key", help="Use exactly these trace keys."),
+    host: Optional[list[str]] = typer.Option(None, "--host", help="Restrict to these hosts."),
+    project: Optional[list[str]] = typer.Option(None, "--project", help="Restrict to project ids."),
+    since: Optional[str] = typer.Option(None, help="Only traces started at/after this ISO time."),
+    until: Optional[str] = typer.Option(None, help="Only traces started before this ISO time."),
+    require_git: bool = typer.Option(True, "--require-git/--any-repo"),
+    min_tool_calls: int = typer.Option(5, "--min-tool-calls", min=0),
+    sample: Optional[int] = typer.Option(None, "--sample", min=0, help="Seeded sample size."),
+    seed: int = typer.Option(0, help="Seed for --sample."),
+    harness: Optional[str] = typer.Option(None, help="Generator harness (method default if omitted)."),
+    model: Optional[str] = typer.Option(None, help="Generator model (method default if omitted)."),
+    concurrency: int = typer.Option(1, min=1, help="Traces generated in parallel."),
+    repo_root: Optional[Path] = typer.Option(None, help="Local checkout to inspect read-only."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Generate a run of tasks from selected traces (re-running the same id resumes)."""
+    from .taskgen import TraceDataset, generate
+
+    dataset = TraceDataset.from_archive(
+        _layout(root),
+        keys=key or None,
+        hosts=host or None,
+        projects=project or None,
+        since=since,
+        until=until,
+        interactive_only=not key,
+        require_git=require_git and not key,
+        min_tool_calls=0 if key else min_tool_calls,
+    )
+    if sample is not None:
+        dataset = dataset.sample(sample, seed=seed)
+    if not len(dataset):
+        console.print("[red]no traces match these filters[/red]")
+        raise typer.Exit(1)
+    options: dict[str, Any] = {"concurrency": concurrency}
+    if harness:
+        options["harness"] = harness
+    if model:
+        options["model"] = model
+    if repo_root is not None:
+        options["repo_root"] = repo_root
+    console.print(f"generating {method} tasks from {len(dataset)} traces into run {run_id!r}")
+    result = generate(method, dataset, taskset_id=run_id, **options)
+    counts = ", ".join(f"{k}={v}" for k, v in dict(result.manifest.get("decision_counts") or {}).items())
+    console.print(f"[green]{result.task_count} tasks[/green] ({counts}) -> {result.path}")
+
+
+@taskgen_app.command("runs")
+def taskgen_runs_cmd(
+    run_id: Optional[str] = typer.Argument(None, help="Show this run's tasks instead of all runs."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """List generation runs, or the tasks in one run."""
+    from .taskgen.library import LibraryError, list_runs, load_run
+
+    lay = _layout(root)
+    if run_id is None:
+        table = Table(title="Taskgen runs")
+        for column in ("run", "method", "created", "generator", "traces", "tasks"):
+            table.add_column(column)
+        for run in list_runs(lay):
+            generator = run.manifest.get("generator") or {}
+            table.add_row(
+                run.id,
+                run.method,
+                (run.created_at or "")[:16],
+                " · ".join(str(v) for v in (generator.get("harness"), generator.get("model")) if v),
+                str(run.manifest.get("trace_count", "?")),
+                str(run.manifest.get("task_count", "?")),
+            )
+        console.print(table)
+        return
+    try:
+        run = load_run(lay, run_id)
+    except LibraryError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    table = Table(title=f"Run {run.id}")
+    for column in ("task", "title", "project", "start"):
+        table.add_column(column)
+    for task_id, task in run.tasks().items():
+        table.add_row(
+            f"{run.id}/{task_id}",
+            str(task.get("title") or ""),
+            str((task.get("source") or {}).get("project") or ""),
+            str(task.get("start_commit") or "")[:10],
+        )
+    console.print(table)
+
+
+def _eval_call(action: Any) -> Any:
+    from .taskgen.library import LibraryError
+
+    try:
+        return action()
+    except LibraryError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+
+def _task_refs(values: list[str]) -> list[Any]:
+    from .taskgen.library import TaskRef
+
+    return _eval_call(lambda: [TaskRef.parse(value) for value in values])
+
+
+@eval_app.command("create")
+def eval_create_cmd(
+    name: str = typer.Argument(..., help="Display name; the id is derived from it."),
+    eval_id: Optional[str] = typer.Option(None, "--id", help="Explicit eval id."),
+    description: str = typer.Option("", help="What this eval measures."),
+    task: Optional[list[str]] = typer.Option(None, "--task", help="<run_id>/<task_id> to add."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Create an eval, optionally seeding it with tasks."""
+    from .taskgen.library import create_eval
+
+    lay = _layout(root)
+    refs = _task_refs(task or [])
+    item = _eval_call(
+        lambda: create_eval(lay, name, eval_id=eval_id, description=description, tasks=refs)
+    )
+    console.print(f"[green]created eval {item.id}[/green] with {len(item.tasks)} tasks")
+
+
+@eval_app.command("list")
+def eval_list_cmd(root: Optional[Path] = typer.Option(None, help="rollout-memory root")) -> None:
+    """List evals."""
+    from .taskgen.library import list_evals
+
+    table = Table(title="Evals")
+    for column in ("id", "name", "tasks", "updated"):
+        table.add_column(column)
+    for item in list_evals(_layout(root)):
+        table.add_row(item.id, item.name, str(len(item.tasks)), item.updated_at[:16])
+    console.print(table)
+
+
+@eval_app.command("show")
+def eval_show_cmd(
+    eval_id: str = typer.Argument(...),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Show an eval's tasks."""
+    from .taskgen.library import eval_tasks, load_eval
+
+    lay = _layout(root)
+    item = _eval_call(lambda: load_eval(lay, eval_id))
+    console.print(f"[bold]{item.name}[/bold] ({item.id}) {item.description}")
+    table = Table()
+    for column in ("task", "title", "start"):
+        table.add_column(column)
+    for entry in eval_tasks(lay, item):
+        task = entry["task"] or {}
+        title = "[red]missing[/red]" if entry["missing"] else str(task.get("title") or "")
+        table.add_row(entry["ref"], title, str(task.get("start_commit") or "")[:10])
+    console.print(table)
+
+
+@eval_app.command("add")
+def eval_add_cmd(
+    eval_id: str = typer.Argument(...),
+    tasks: list[str] = typer.Argument(..., help="<run_id>/<task_id> references."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Add tasks to an eval."""
+    from .taskgen.library import add_tasks
+
+    lay = _layout(root)
+    refs = _task_refs(tasks)
+    item, added = _eval_call(lambda: add_tasks(lay, eval_id, refs))
+    console.print(f"added {len(added)} task(s); {item.id} now has {len(item.tasks)}")
+
+
+@eval_app.command("remove")
+def eval_remove_cmd(
+    eval_id: str = typer.Argument(...),
+    tasks: list[str] = typer.Argument(..., help="<run_id>/<task_id> references."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Remove tasks from an eval."""
+    from .taskgen.library import remove_tasks
+
+    lay = _layout(root)
+    refs = _task_refs(tasks)
+    item, removed = _eval_call(lambda: remove_tasks(lay, eval_id, refs))
+    console.print(f"removed {len(removed)} task(s); {item.id} now has {len(item.tasks)}")
+
+
+@eval_app.command("delete")
+def eval_delete_cmd(
+    eval_id: str = typer.Argument(...),
+    yes: bool = typer.Option(False, "--yes", help="Do not ask for confirmation."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Delete an eval (its tasks stay in their runs)."""
+    from .taskgen.library import delete_eval
+
+    if not yes:
+        typer.confirm(f"Delete eval {eval_id}?", abort=True)
+    lay = _layout(root)
+    _eval_call(lambda: delete_eval(lay, eval_id))
+    console.print(f"deleted eval {eval_id}")
+
+
+@eval_app.command("export")
+def eval_export_cmd(
+    eval_id: str = typer.Argument(...),
+    dest: Path = typer.Argument(..., help="Folder to write the self-contained eval into."),
+    force: bool = typer.Option(False, "--force", help="Replace a non-empty destination."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Copy an eval's problems, graders and metadata into one folder."""
+    from .taskgen.library import export_eval
+
+    lay = _layout(root)
+    path = _eval_call(lambda: export_eval(lay, eval_id, dest, force=force))
+    console.print(f"[green]exported {eval_id}[/green] -> {path}")
+
+
 @app.command("render")
 def render_cmd(
     host: str = typer.Argument(..., help="registered or archived host ID"),
@@ -2289,23 +1423,6 @@ def _expand_host(host: str) -> Host:
         return canonical_source_host(host)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
-
-
-def _expand_builtin_host(host: str) -> Host:
-    resolved = _expand_host(host)
-    if resolved not in BUILTIN_HOSTS:
-        expected = "|".join(BUILTIN_HOSTS)
-        raise typer.BadParameter(
-            f"unsupported benchmark host {host!r}; use {expected}"
-        )
-    return resolved
-
-
-def _expand_builtin_hosts(host: str) -> list[Host]:
-    h = host.lower()
-    if h in ("*", "all"):
-        return list(BUILTIN_HOSTS)
-    return [_expand_builtin_host(host)]
 
 
 # ---- global config / archive / sync -----------------------------------------
@@ -2991,45 +2108,26 @@ def dashboard_serve(
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
     out: Optional[Path] = typer.Option(None, "--out", help="dashboard directory"),
     port: int = typer.Option(8877, "--port", min=1, max=65535, help="Loopback-only HTTP port"),
-    agent: Optional[list[Path]] = typer.Option(
-        None, "--agent", exists=True, dir_okay=False, resolve_path=True,
-        help="Register a candidate Ghostlab agent config; may be repeated",
-    ),
-    ghostlab_bin: Optional[str] = typer.Option(
-        None, "--ghostlab-bin", help="Ghostlab executable name/path",
-    ),
-    max_attempts: int = typer.Option(
-        100, "--max-attempts", min=1, help="Maximum requested agent trials in one UI-created experiment",
-    ),
 ) -> None:
-    """Serve local experiment planning, explicit job starts and private grader inspection."""
+    """Rebuild and serve the dashboard on localhost, with eval editing enabled."""
     from .dashboard import build_dashboard
-    from .dashboard.server import ControlError, DashboardServer, ExperimentController
-    from .taskgen.methods.task_scorer.ghostlab_cli import GhostlabCli
+    from .dashboard.server import DashboardServer, EvalController
 
     layout, directory = _layout(root), resolve_dashboard_dir(out)
     try:
-        specs = [AgentSpec.from_path(path) for path in agent or []]
         build_dashboard(layout, directory, mode="auto", publish=True)
-        controller = ExperimentController(
-            layout, directory, agents=specs, ghostlab=GhostlabCli(ghostlab_bin),
-            max_attempts=max_attempts,
-        )
-        server = DashboardServer(controller, port)
-    except (ControlError, TaskVerificationError, GhostlabError, OSError) as exc:
-        console.print(f"[red]dashboard controls failed: {exc}[/red]")
+        server = DashboardServer(EvalController(layout, directory), port)
+    except OSError as exc:
+        console.print(f"[red]dashboard server failed: {exc}[/red]")
         raise typer.Exit(1) from exc
     console.print(f"[green]local dashboard:[/green] http://127.0.0.1:{port}/index.html#/tasks")
-    console.print(
-        "Static exports stay read-only. Saving a plan does not run a model; starting a job may incur charges."
-    )
+    console.print("Evals can be created and edited from Tasks and Evals while this server runs.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        console.print("Stopping local controls; waiting for any active experiment to finish cleanup.")
+        console.print("Stopping the local dashboard.")
     finally:
         server.server_close()
-        controller.close()
 
 
 @app.command("analyze")

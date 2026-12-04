@@ -245,15 +245,15 @@ def test_static_assets_stay_offline_and_controls_stay_local_and_framework_free(t
     assert "type=\"module\"" not in html
     scripts = re.findall(r'<script src="([^"]+)"', html)
     assert scripts == [
-        "data/manifest.js", "assets/core.js", "assets/views.js", "assets/benchmarks.js",
-        "assets/experiments.js", "assets/app.js",
+        "data/manifest.js", "assets/core.js", "assets/views.js", "assets/tasks.js",
+        "assets/evals.js", "assets/app.js",
     ]
     for asset in sorted((out / "assets").iterdir()):
         text = asset.read_text(encoding="utf-8")
-        if asset.name == "experiments.js":
+        if asset.name == "tasks.js":
             assert 'global.fetch("/api/" + path' in text
             assert 'global.location.protocol === "http:"' in text
-            assert 'options.headers["X-Retro-Control-Token"] = token' in text
+            assert 'options.headers["X-Retro-Control-Token"] = auth' in text
         else:
             assert "fetch(" not in text
         assert "innerHTML" not in text

@@ -112,5 +112,5 @@ should constrain the core release range they test, for example:
 dependencies = ["retro-ai>=0.4.0,<0.6"]
 ```
 
-Retro supports Python 3.9 and newer. Extension annotations should use
+Retro supports Python 3.10 and newer. Extension annotations should use
 `from __future__ import annotations` when using modern union syntax.

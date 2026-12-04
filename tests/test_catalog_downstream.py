@@ -8,7 +8,7 @@ from retro.cli import _mine_targets
 from retro.memory_store import reindex
 from retro.schema import NormalizedEvent, RawRef, write_events
 from retro.storage import Layout
-from retro.taskgen.methods.task_scorer.selection import select_source
+from retro.taskgen import TraceDataset
 
 
 def _record(key: str, *, excluded: bool) -> SessionRecord:
@@ -157,20 +157,11 @@ def test_memory_reindex_skips_mined_candidates_from_excluded_sessions(tmp_path: 
     assert report.indexed == 1
 
 
-def test_task_scorer_rejects_excluded_catalog_source_first(tmp_path: Path):
+def test_taskgen_dataset_skips_excluded_catalog_sessions(tmp_path: Path):
     layout = Layout(tmp_path / "archive")
     layout.ensure()
-    _write_catalog(layout, [_record("codex/excluded", excluded=True)])
+    _write_catalog(layout, [_record("codex/excluded", excluded=True), _record("codex/kept", excluded=False)])
 
-    candidate, rejection = select_source(
-        layout=layout,
-        host="codex",
-        session_id="excluded",
-        require_environment=False,
-    )
+    dataset = TraceDataset.from_archive(layout, keys=["codex/excluded", "codex/kept"])
 
-    assert candidate is None
-    assert rejection is not None
-    assert rejection.code == "EXCLUDED_BY_CATALOG"
-    assert rejection.detail == "excluded by catalog"
-    assert rejection.evidence["tags"] == ["ignore"]
+    assert [trace.key for trace in dataset] == ["codex/kept"]
