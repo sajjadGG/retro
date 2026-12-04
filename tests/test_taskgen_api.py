@@ -167,9 +167,7 @@ def test_registered_method_receives_dataset_and_default_out_dir(layout: Layout, 
 
 def test_builtin_methods_are_registered():
     names = {method.name for method in list_methods()}
-    assert {"task-scorer", "time_consistent_file_localization_v1"} <= names
-    with pytest.raises(NotImplementedError, match="retro taskgen taskset"):
-        get_method("task-scorer")(TraceDataset(layout=None, traces=()), taskset_id="x")  # type: ignore[arg-type]
+    assert names == {"one-shot"}
     with pytest.raises(KeyError, match="unknown taskgen method"):
         get_method("missing")
 
@@ -177,7 +175,7 @@ def test_builtin_methods_are_registered():
 def test_cli_lists_methods_and_traces(layout: Layout):
     methods = runner.invoke(app, ["taskgen", "methods"])
     assert methods.exit_code == 0, methods.output
-    assert "task-scorer" in methods.output
+    assert "one-shot" in methods.output
 
     traces = runner.invoke(
         app, ["taskgen", "traces", "--root", str(layout.root), "--project", "proj-a", "--require-git",

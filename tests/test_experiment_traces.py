@@ -34,7 +34,7 @@ from retro.signals.analyze import analyze_sessions
 from retro.signals.store import load_signal_store, update_signals
 from retro.storage import Layout
 from retro.sync import update_rendered
-from retro.taskgen.methods.task_scorer.selection import select_source
+from retro.taskgen import TraceDataset
 from retro.utils import event_text
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -727,16 +727,7 @@ def test_new_experiment_exclusions_reach_mining_memory_signals_and_rendering(tmp
     report = reindex(layout)
     assert report.mined_records == 1
     assert report.indexed == 1
-    candidate, rejection = select_source(
-        layout=layout,
-        host="codex",
-        session_id="experiment",
-        require_environment=False,
-    )
-    assert candidate is None
-    assert rejection is not None
-    assert rejection.code == "EXCLUDED_BY_CATALOG"
-    assert "experiment" in rejection.evidence["tags"]
+    assert "codex/experiment" not in TraceDataset.from_archive(layout).keys()
 
 
 def test_builtin_experiment_rule_supports_cli_dry_run(tmp_path: Path):

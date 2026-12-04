@@ -15,8 +15,6 @@ from retro.cli import _make_extension_import_command, app
 from retro.config import RetroConfig, load_config, save_config
 from retro.schema import NormalizedEvent, RawRef, write_events
 from retro.sdk import ImportResult, SessionDescriptor
-from retro.taskgen.methods.task_scorer.build import BuildConfigurationError
-from retro.taskgen.methods.task_scorer.run import TaskVerificationError
 
 runner = CliRunner()
 
@@ -50,6 +48,7 @@ def test_signal_list_and_category_filter():
         ["import", "copilot"],
         ["show", "foobar", "some-id"],
         ["benchmark", "--help"],
+        ["experiment", "--help"],
     ],
 )
 def test_invalid_or_missing_cli_arguments_fail(args: list[str]):
@@ -274,73 +273,6 @@ def test_capture_commands_write_immutable_git_state(tmp_path):
     )
     assert end.exit_code == 0, end.output
     assert (capture.parent / "repo_end.json").is_file()
-
-
-def test_taskset_build_accepts_a_path_command_name(monkeypatch, tmp_path):
-    captured: dict[str, object] = {}
-
-    def fake_build(*args, **_kwargs):
-        captured["ghostlab_bin"] = args[2]
-        raise BuildConfigurationError("stop after option parsing")
-
-    monkeypatch.setattr("retro.cli.build_taskset", fake_build)
-    agents = []
-    for name in ("definer", "builder", "auditor"):
-        path = tmp_path / f"{name}.json"
-        path.write_text("{}", encoding="utf-8")
-        agents.append(path)
-    result = runner.invoke(
-        app,
-        [
-            "taskgen",
-            "taskset",
-            "build",
-            "--name",
-            "pilot",
-            "--ghostlab-bin",
-            "ghostlab",
-            "--task-definer-agent",
-            str(agents[0]),
-            "--scorer-builder-agent",
-            str(agents[1]),
-            "--scorer-auditor-agent",
-            str(agents[2]),
-            "--root",
-            str(tmp_path / "archive"),
-        ],
-    )
-
-    assert result.exit_code == 1
-    assert captured["ghostlab_bin"] == "ghostlab"
-
-
-def test_taskset_run_allows_ghostlab_environment_fallback(monkeypatch, tmp_path):
-    captured: dict[str, object] = {}
-
-    def fake_run(*args, **_kwargs):
-        captured["ghostlab_bin"] = args[4]
-        raise TaskVerificationError("stop after option parsing")
-
-    monkeypatch.setattr("retro.cli.run_taskset", fake_run)
-    agent = tmp_path / "agent.json"
-    agent.write_text("{}", encoding="utf-8")
-    result = runner.invoke(
-        app,
-        [
-            "taskgen",
-            "taskset",
-            "run",
-            "--name",
-            "pilot",
-            "--agent",
-            str(agent),
-            "--root",
-            str(tmp_path / "archive"),
-        ],
-    )
-
-    assert result.exit_code == 1
-    assert captured["ghostlab_bin"] is None
 
 
 def test_config_set_and_show(tmp_path):

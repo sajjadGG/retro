@@ -15,8 +15,8 @@ CSS = (ASSETS_DIR / "app.css").read_text(encoding="utf-8")
 VIEWS = (ASSETS_DIR / "views.js").read_text(encoding="utf-8")
 CORE = (ASSETS_DIR / "core.js").read_text(encoding="utf-8")
 APP = (ASSETS_DIR / "app.js").read_text(encoding="utf-8")
-BENCHMARKS = (ASSETS_DIR / "benchmarks.js").read_text(encoding="utf-8")
-EXPERIMENTS = (ASSETS_DIR / "experiments.js").read_text(encoding="utf-8")
+TASKS = (ASSETS_DIR / "tasks.js").read_text(encoding="utf-8")
+EVALS = (ASSETS_DIR / "evals.js").read_text(encoding="utf-8")
 INDEX = (ASSETS_DIR / "index.html").read_text(encoding="utf-8")
 
 
@@ -117,17 +117,18 @@ def test_hidden_elements_cannot_swallow_clicks():
 
 
 def test_assets_never_reach_the_network():
-    for asset in (CSS, VIEWS, CORE, APP, BENCHMARKS, INDEX):
+    for asset in (CSS, VIEWS, CORE, APP, EVALS, INDEX):
         assert "fetch(" not in asset
         assert "innerHTML" not in asset
         for url in re.findall(r"https?://[^\s\"')]+", asset):
             assert url.startswith("http://www.w3.org/"), url
     assert 'type="module"' not in INDEX
-    assert 'global.fetch("/api/" + path' in EXPERIMENTS
-    assert 'options.headers["X-Retro-Control-Token"] = token' in EXPERIMENTS
-    assert 'global.location.protocol === "http:"' in EXPERIMENTS
-    assert "innerHTML" not in EXPERIMENTS
-    assert not re.findall(r"https?://[^\s\"')]+", EXPERIMENTS)
+    assert TASKS.count("fetch(") == 1
+    assert 'global.fetch("/api/" + path' in TASKS
+    assert 'options.headers["X-Retro-Control-Token"] = auth' in TASKS
+    assert 'global.location.protocol === "http:"' in TASKS
+    assert "innerHTML" not in TASKS
+    assert not re.findall(r"https?://[^\s\"')]+", TASKS)
 
 
 def test_client_constants_match_the_python_fact_table():
@@ -160,14 +161,15 @@ def test_assets_are_listed_in_the_shell():
 def test_asset_payload_stays_small():
     total = sum(path.stat().st_size for path in ASSETS_DIR.iterdir() if path.is_file())
     assert total < 250 * 1024
-    assert (ASSETS_DIR / "experiments.js").stat().st_size < 32 * 1024
+    assert (ASSETS_DIR / "tasks.js").stat().st_size < 40 * 1024
     assert (ASSETS_DIR / "index.html").stat().st_size < 8 * 1024
 
 
-def test_benchmark_navigation_and_drilldowns_are_integrated_and_lazy():
+def test_tasks_and_evals_navigation_is_integrated_and_lazy():
     assert 'href="#/tasks" data-route="tasks">Tasks' in INDEX
     assert 'href="#/evals" data-route="evals">Evals' in INDEX
-    assert 'href="#/experiments" data-route="experiments">Experiments' in INDEX
-    assert INDEX.index("assets/views.js") < INDEX.index("assets/benchmarks.js") < INDEX.index("assets/app.js")
-    assert "C.loadShard" in BENCHMARKS
-    assert "data/benchmarks/index.js" not in INDEX
+    assert "#/experiments" not in INDEX and "#/generated" not in INDEX
+    assert INDEX.index("assets/views.js") < INDEX.index("assets/tasks.js") < INDEX.index("assets/evals.js")
+    assert INDEX.index("assets/evals.js") < INDEX.index("assets/app.js")
+    assert "C.loadShard" in TASKS
+    assert "data/taskgen/index.js" not in INDEX

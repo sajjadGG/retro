@@ -135,7 +135,7 @@ python3.13 -m venv .venv
 ### Adding a taskgen method
 
 1. Create `taskgen/methods/your_method/method.py` with `@register_taskgen(name, description=..., purpose=..., scorer=...)`.
-2. Consume traces only through `TraceDataset`; write only under `out_dir`.
+2. Consume traces only through `TraceDataset`; write only under `out_dir`, in the run layout `retro.taskgen.library` reads (`manifest.json` with `method`, `tasks.jsonl`, `decisions.jsonl`, `tasks/<task_id>/`) so the run shows up under Tasks and its tasks can be added to evals.
 3. Import it in `taskgen/methods/__init__.py`; promote helpers to `taskgen/common/` once a second method needs them.
 4. Add tests under `tests/test_taskgen_*.py`.
 
