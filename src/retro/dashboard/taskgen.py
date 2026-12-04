@@ -16,6 +16,7 @@ from typing import Any
 from ..schema import read_events
 from ..storage import Layout
 from ..taskgen.library import Eval, Run, eval_tasks, list_evals, list_runs
+from ..taskgen.runner import list_eval_runs
 from ..utils import event_text, event_tool_input, event_tool_output
 from .inputs import CatalogView, SessionRecord
 from .redact import redact
@@ -157,7 +158,7 @@ def _task_detail(layout: Layout, run: Run, row: dict[str, Any], task: dict[str, 
 
 
 def _run(layout: Layout, run: Run, records: dict[str, SessionRecord], view: TaskgenView) -> None:
-    tasks = run.tasks()
+    tasks = run.all_tasks()
     decisions = run.decisions() or [
         {"trace_key": (t.get("source") or {}).get("trace_key"), "task_id": task_id, "status": "task"}
         for task_id, t in tasks.items()
@@ -189,6 +190,7 @@ def _run(layout: Layout, run: Run, records: dict[str, SessionRecord], view: Task
         if task is not None:
             details[task_id] = _task_detail(layout, run, row, task)
             row["grader_lines"] = details[task_id]["grader_lines"]
+            row["has_detail"] = True
         rows.append(row)
     counts = {status: 0 for status in DECISION_ORDER}
     for row in rows:
@@ -205,7 +207,7 @@ def _run(layout: Layout, run: Run, records: dict[str, SessionRecord], view: Task
         "kind_counts": manifest.get("kind_counts"),
         "stages": (manifest.get("pipeline") or {}).get("stages") or [],
         "trace_count": len(rows),
-        "task_count": len(details),
+        "task_count": sum(1 for row in rows if row["status"] == "task"),
         "decision_counts": counts,
         "decisions": rows,
         "ref": _ref(run.id),
@@ -230,6 +232,28 @@ def project_eval(layout: Layout, item: Eval) -> dict[str, Any]:
             "start_commit": task.get("start_commit"),
             "uses_model_judge": bool(task.get("uses_model_judge")),
         })
+    runs = []
+    for run in list_eval_runs(layout, item.id):
+        results = {}
+        for result in run.results():
+            checks = result.get("checks") or []
+            results[str(result.get("ref"))] = {
+                "status": result.get("status"),
+                "passed": bool(result.get("passed")),
+                "score": result.get("score"),
+                "checks_passed": sum(1 for c in checks if isinstance(c, dict) and c.get("passed")),
+                "checks": len(checks),
+                "agent_seconds": result.get("agent_seconds"),
+                "patch_lines": result.get("patch_lines"),
+                "error": redact(result.get("error") or result.get("agent_error"), 400),
+            }
+        runs.append({
+            "label": run.label,
+            "created_at": run.manifest.get("created_at"),
+            "agent": run.manifest.get("agent") or {},
+            "summary": run.manifest.get("summary") or {},
+            "results": results,
+        })
     return {
         "id": item.id,
         "name": redact(item.name, 200),
@@ -237,6 +261,7 @@ def project_eval(layout: Layout, item: Eval) -> dict[str, Any]:
         "created_at": item.created_at,
         "updated_at": item.updated_at,
         "tasks": tasks,
+        "runs": runs,
     }
 
 

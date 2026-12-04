@@ -96,6 +96,56 @@
     });
   };
 
+  function resultCell(result, best) {
+    if (!result) { return el("span", {class: "muted", text: "—"}); }
+    if (result.status !== "graded") {
+      return el("span", {class: "pill partial", title: result.error || "", text: String(result.status).replace(/_/g, " ")});
+    }
+    var score = Number(result.score || 0);
+    return el("div", {class: "eval-cell" + (best ? " best" : "")}, [
+      el("span", {class: "pill " + (result.passed ? "success" : "failed"), text: result.passed ? "pass" : "fail"}),
+      el("strong", {text: " " + score.toFixed(2)}),
+      el("span", {class: "bar eval-score"}, [el("span", {style: "width:" + score * 100 + "%;background:" + (result.passed ? "var(--good)" : score >= 0.5 ? "var(--warn)" : "var(--bad)")})]),
+      el("div", {class: "muted", text: result.checks_passed + "/" + result.checks + " checks · " +
+        (result.agent_seconds !== null && result.agent_seconds !== undefined ? Math.round(result.agent_seconds) + "s" : "—") +
+        " · " + fmt.int(result.patch_lines || 0) + " diff lines"})
+    ]);
+  }
+
+  function renderRuns(host, item, tasks) {
+    var runs = list(item.runs);
+    host.appendChild(el("h2", {class: "taskgen-heading", text: "Agent runs (" + runs.length + ")"}));
+    if (!runs.length) {
+      host.appendChild(el("div", {class: "panel"}, [
+        el("p", {class: "muted", text: "No agent has run this eval yet. Each task is solved from its start commit and graded by its grader."}),
+        T.command("retro eval run " + item.id + " --harness copilot --model <model>")
+      ]));
+      return;
+    }
+    var top = Math.max.apply(null, runs.map(function (run) { return Number(run.summary.mean_score || 0); }));
+    host.appendChild(el("div", {class: "grid cards"}, runs.map(function (run) {
+      var s = run.summary || {};
+      var lead = runs.length > 1 && Number(s.mean_score || 0) === top;
+      return el("div", {class: "panel eval-run" + (lead ? " lead" : "")}, [
+        el("div", {class: "taskgen-run-head"}, [el("strong", {text: run.agent.model || run.label}), el("span", {class: "muted", text: run.agent.harness || ""})]),
+        el("div", {class: "taskgen-run-count"}, [el("span", {class: "value", text: fmt.int(s.passed || 0) + "/" + fmt.int(s.tasks || 0)}),
+          el("span", {class: "muted", text: " passed · mean score " + Number(s.mean_score || 0).toFixed(2)})]),
+        el("span", {class: "bar eval-score"}, [el("span", {style: "width:" + Number(s.mean_score || 0) * 100 + "%;background:var(--accent)"})]),
+        el("div", {class: "muted taskgen-run-meta", text: (s.errors ? s.errors + " not graded · " : "") +
+          (s.mean_agent_seconds ? "mean " + Math.round(s.mean_agent_seconds) + "s per task · " : "") + T.when(run.created_at)})
+      ]);
+    })));
+    host.appendChild(C.tableOf(["task"].concat(runs.map(function (run) { return run.agent.model || run.label; })), tasks.map(function (task) {
+      var results = runs.map(function (run) { return run.results[task.ref]; });
+      var scores = results.map(function (r) { return r && r.status === "graded" ? Number(r.score || 0) : -1; });
+      var best = Math.max.apply(null, scores);
+      var unique = scores.filter(function (v) { return v === best; }).length === 1 && best >= 0;
+      return [el("a", {href: T.taskHref(task.run_id, task.task_id), text: task.title || task.ref})].concat(results.map(function (r, i) {
+        return resultCell(r, unique && scores[i] === best);
+      }));
+    })));
+  }
+
   function renderEval(host, item, editable) {
     var tasks = list(item.tasks);
     var runs = {}, judges = 0, missing = 0;
@@ -144,6 +194,8 @@
       C.panel("Tasks by project", [tasks.length ? C.mixBar(projects, {label: "tasks by project"}) : el("p", {class: "muted", text: "No tasks yet."})]),
       panel
     ]));
+
+    renderRuns(host, item, tasks);
 
     host.appendChild(el("h2", {class: "taskgen-heading", text: "Tasks (" + tasks.length + ")"}));
     if (!tasks.length) {

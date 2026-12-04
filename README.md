@@ -774,6 +774,25 @@ retro eval export dashboard-fixes ./dashboard-fixes   # eval.json + tasks/<run>_
 retro eval delete dashboard-fixes                      # its tasks stay in their runs
 ```
 
+### Run an eval against agents
+
+```bash
+# Any Ghostlab harness/model, or a full Ghostlab agent config (YAML/JSON)
+retro eval run dashboard-fixes --harness copilot --model mai-code-2-flash
+retro eval run dashboard-fixes --agent agents/candidate.yaml --label candidate-a
+
+retro eval results dashboard-fixes   # task-by-task comparison of every agent run
+```
+
+For each task the runner checks out the start commit in a temporary worktree and
+gives the agent `problem.md`. Ghostlab runs the agent on a private copy of that
+checkout, and Retro runs the task's grader on the edited copy with
+`--answer <final message>`. Results go to
+`eval-runs/<eval-id>/<label>/`: `results.jsonl` with the score, pass/fail, checks and
+timing, plus `attempts/<task>/` with the answer, the diff and the grader output.
+Re-running a label resumes. The solver runs locally with its harness's tools enabled
+and `git push` denied. Evals may include tasks that a method's filters dropped.
+
 An eval that references a task whose run was deleted shows it as missing and
 refuses to export. With `retro dashboard serve` the same create/add/remove/rename
 actions are available from the **Tasks** and **Evals** pages.

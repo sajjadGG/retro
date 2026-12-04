@@ -10,6 +10,11 @@
   Retro validates evidence ids, grader syntax, and the start commit, and
   publishes the tasks with per-trace decisions. The default generator is
   GitHub Copilot CLI with `mai-code-2-flash`.
+- `retro eval run <eval> --harness/--model | --agent <ghostlab config>` solves every
+  task from its start commit with a Ghostlab agent and grades the result;
+  `retro eval results` compares agent runs task by task, and the eval page in the
+  dashboard shows each run's pass rate, mean score and a per-task score matrix. Evals
+  can include tasks that a method's filters dropped.
 - `diverse-judged` taskgen method: project- and time-stratified trace sampling with
   backfill, the one-shot generator aimed at each session's most distinctive outcome,
   a baseline run of every grader on the start commit, a reviewer agent that scores and

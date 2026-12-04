@@ -67,6 +67,9 @@ class Layout:
     def eval_path(self, eval_id: str) -> Path:
         return self.evals_dir() / f"{eval_id}.json"
 
+    def eval_runs_dir(self, eval_id: str) -> Path:
+        return self.root / "eval-runs" / eval_id
+
     def ensure(self) -> None:
         for sub in (
             "raw",

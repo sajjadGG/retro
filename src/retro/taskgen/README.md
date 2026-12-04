@@ -19,6 +19,7 @@ everything after that.
 |------|------|
 | `dataset.py` | `D_t`: `TraceDataset.from_archive(layout, ...)` selects included catalog sessions with filters (`hosts`, `projects`, `since`/`until`, `interactive_only`, `require_git`, `min_tool_calls`, `predicate`). It supports `filter`, seeded `sample`, and `split_by_time`. `Trace.events` loads normalized events lazily. |
 | `api.py` | `T`: `register_taskgen`, `get_method`, `list_methods`, and `generate`. |
+| `runner.py` | `run_eval`: solves each eval task from its start commit with a Ghostlab agent (one resumable pipeline), grades the edited copy, and writes `eval-runs/<eval_id>/<label>/`; `list_eval_runs` reads them back. |
 | `library.py` | Runs and evals: `list_runs`/`load_run` read `benchmarks/<run_id>`; `TaskRef` addresses a task as `<run_id>/<task_id>`; `create_eval`, `add_tasks`, `remove_tasks`, `update_eval`, `delete_eval` and `export_eval` manage curated evals under `evals/`. |
 | `common/` | Helpers shared by all methods. `contracts` holds `SchemaError` and validators. `git_state` captures repository state at session start/end and recovers the commit a trace started from. |
 | `methods/oneshot_eval/` | Eval method `one-shot`: one Ghostlab agent call per trace either declines (`NO`) or writes `problem.md`, a runnable `grader.py`, and a start commit. Retro validates the output and publishes `tasks/`, `tasks.jsonl`, `decisions.jsonl`, and the agent runs. |
@@ -112,4 +113,6 @@ retro taskgen traces [filters] [--json]   # inspect D_t
 retro taskgen generate <run-id> [filters] [-o KEY=VALUE]  # run a method over D_t
 retro taskgen runs [<run-id>]             # list runs, or one run's tasks
 retro eval create|add|remove|list|show|export|delete   # curate evals from run tasks
+retro eval run <eval> --harness H --model M | --agent cfg.yaml   # solve + grade with Ghostlab
+retro eval results <eval>                 # compare agent runs task by task
 ```

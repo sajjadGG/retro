@@ -97,13 +97,23 @@ class Run:
         return str(value) if value else None
 
     def tasks(self) -> dict[str, dict[str, Any]]:
+        """Accepted tasks."""
         return {str(row.get("task_id")): row for row in _jsonl(self.path / "tasks.jsonl")}
+
+    def filtered(self) -> dict[str, dict[str, Any]]:
+        """Generated tasks a method's filters dropped; still addressable and runnable."""
+        return {str(row.get("task_id")): row for row in _jsonl(self.path / "filtered.jsonl")}
+
+    def all_tasks(self) -> dict[str, dict[str, Any]]:
+        return {**self.filtered(), **self.tasks()}
 
     def decisions(self) -> list[dict[str, Any]]:
         return _jsonl(self.path / "decisions.jsonl")
 
     def task_dir(self, task_id: str) -> Path:
-        return self.path / "tasks" / task_id
+        accepted = self.path / "tasks" / task_id
+        dropped = self.path / "filtered" / task_id
+        return dropped if not accepted.is_dir() and dropped.is_dir() else accepted
 
 
 def _load_run(directory: Path) -> Run | None:
@@ -136,7 +146,7 @@ def load_run(layout: Layout, run_id: str) -> Run:
 
 
 def resolve_task(layout: Layout, ref: TaskRef) -> dict[str, Any]:
-    task = load_run(layout, ref.run_id).tasks().get(ref.task_id)
+    task = load_run(layout, ref.run_id).all_tasks().get(ref.task_id)
     if task is None:
         raise LibraryError(f"run {ref.run_id!r} has no task {ref.task_id!r}")
     return task
@@ -300,7 +310,7 @@ def eval_tasks(layout: Layout, item: Eval) -> list[dict[str, Any]]:
         run_id = entry["run_id"]
         if run_id not in runs:
             try:
-                runs[run_id] = load_run(layout, run_id).tasks()
+                runs[run_id] = load_run(layout, run_id).all_tasks()
             except LibraryError:
                 runs[run_id] = None
         task = (runs[run_id] or {}).get(entry["task_id"])
@@ -326,7 +336,7 @@ def export_eval(layout: Layout, eval_id: str, dest: Path, *, force: bool = False
     entries = []
     for entry in resolved:
         folder = f"{entry['run_id']}__{entry['task_id']}"
-        source = layout.benchmark_dir(entry["run_id"]) / "tasks" / entry["task_id"]
+        source = load_run(layout, entry["run_id"]).task_dir(entry["task_id"])
         shutil.copytree(source, staging / "tasks" / folder)
         task = entry["task"]
         entries.append({

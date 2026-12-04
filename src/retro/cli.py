@@ -1371,6 +1371,93 @@ def eval_export_cmd(
     console.print(f"[green]exported {eval_id}[/green] -> {path}")
 
 
+@eval_app.command("run")
+def eval_run_cmd(
+    eval_id: str = typer.Argument(...),
+    agent: Optional[Path] = typer.Option(
+        None, "--agent", help="Ghostlab agent config (YAML/JSON) to solve the tasks with."
+    ),
+    harness: Optional[str] = typer.Option(None, help="Harness, when no --agent config is given."),
+    model: Optional[str] = typer.Option(None, help="Model, or override the --agent config's model."),
+    label: Optional[str] = typer.Option(None, help="Result label (default: the agent's name)."),
+    timeout: int = typer.Option(1800, help="Seconds per agent attempt (without --agent)."),
+    concurrency: int = typer.Option(2, min=1, help="Tasks solved in parallel."),
+    grader_timeout: int = typer.Option(900, min=1, help="Seconds per grader run."),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Solve every task of an eval with a Ghostlab agent and grade the attempts."""
+    import ghostlab  # type: ignore[import-untyped]
+
+    from .taskgen.runner import run_eval, solver_agent
+
+    if agent is not None:
+        try:
+            solver = ghostlab.Agent.load(agent, **({"model": model} if model else {}))
+        except (ghostlab.ConfigError, OSError) as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(1) from exc
+    elif harness and model:
+        solver = solver_agent(harness=harness, model=model, timeout=timeout)
+    else:
+        console.print("[red]pass --agent <config> or both --harness and --model[/red]")
+        raise typer.Exit(2)
+    lay = _layout(root)
+    result = _eval_call(lambda: run_eval(
+        lay, eval_id, solver, label=label, concurrency=concurrency, grader_timeout=grader_timeout,
+    ))
+    summary = result.manifest["summary"]
+    console.print(
+        f"[green]{result.label}[/green]: {summary['passed']}/{summary['tasks']} passed, "
+        f"mean score {summary['mean_score']:.2f} -> {result.path}"
+    )
+
+
+@eval_app.command("results")
+def eval_results_cmd(
+    eval_id: str = typer.Argument(...),
+    root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
+) -> None:
+    """Compare every agent run of an eval, task by task."""
+    from .taskgen.library import load_eval
+    from .taskgen.runner import list_eval_runs
+
+    lay = _layout(root)
+    item = _eval_call(lambda: load_eval(lay, eval_id))
+    runs = list_eval_runs(lay, eval_id)
+    if not runs:
+        console.print(f"no runs yet; try: retro eval run {eval_id} --harness copilot --model <model>")
+        return
+    table = Table(title=f"{item.name}: {len(runs)} agent run(s)")
+    table.add_column("task")
+    for run in runs:
+        table.add_column(run.label, justify="right")
+    results = [{r["ref"]: r for r in run.results()} for run in runs]
+    for entry in item.tasks:
+        ref = f"{entry['run_id']}/{entry['task_id']}"
+        title = next((r[ref].get("title") for r in results if ref in r), None) or ref
+        cells = []
+        for by_ref in results:
+            r = by_ref.get(ref)
+            if r is None:
+                cells.append("—")
+            elif r.get("status") != "graded":
+                cells.append(f"[yellow]{r.get('status')}[/yellow]")
+            else:
+                mark = "[green]pass[/green]" if r.get("passed") else "[red]fail[/red]"
+                cells.append(f"{mark} {float(r.get('score') or 0):.2f}")
+        table.add_row(str(title)[:70], *cells)
+    table.add_section()
+    summaries = [run.manifest.get("summary") or {} for run in runs]
+    table.add_row("[bold]passed[/bold]", *[f"{s.get('passed', 0)}/{s.get('tasks', 0)}" for s in summaries])
+    table.add_row("[bold]mean score[/bold]", *[f"{s.get('mean_score', 0):.2f}" for s in summaries])
+    table.add_row("[bold]errors[/bold]", *[str(s.get("errors", 0)) for s in summaries])
+    table.add_row(
+        "[bold]mean agent time[/bold]",
+        *[f"{s['mean_agent_seconds']:.0f}s" if s.get("mean_agent_seconds") else "—" for s in summaries],
+    )
+    console.print(table)
+
+
 @app.command("render")
 def render_cmd(
     host: str = typer.Argument(..., help="registered or archived host ID"),

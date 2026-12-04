@@ -372,7 +372,7 @@
         var main = row.status === "task"
           ? el("a", {href: taskHref(run.id, row.task_id), text: row.title || row.task_id})
           : el("span", null, [
-            row.title ? el("strong", {text: row.title}) : null,
+            row.title ? (row.has_detail ? el("a", {href: taskHref(run.id, row.task_id), text: row.title}) : el("strong", {text: row.title})) : null,
             el("div", {text: (row.filter_stage ? row.filter_stage + ": " : "") + (row.reason || "—")}),
             row.prompt ? el("div", {class: "muted taskgen-prompt", text: "Prompt: " + row.prompt}) : null]);
         var parts = String(row.trace_key || "").split("/");
@@ -433,7 +433,7 @@
   };
 
   function renderTask(host, run, task, evals, editable) {
-    var ids = list(run.decisions).filter(function (row) { return row.status === "task"; }).map(function (row) { return row.task_id; });
+    var ids = list(run.decisions).filter(function (row) { return row.has_detail && row.status === task.status; }).map(function (row) { return row.task_id; });
     var position = ids.indexOf(task.task_id);
     var prev = position > 0 ? ids[position - 1] : null;
     var next = position >= 0 && position < ids.length - 1 ? ids[position + 1] : null;
