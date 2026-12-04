@@ -22,7 +22,7 @@ from .redact import redact
 from .shards import write_js
 
 INDEX_REF = {"name": "taskgen-index", "file": "data/taskgen/index.js"}
-DECISION_ORDER = ("task", "ineligible", "invalid", "failed")
+DECISION_ORDER = ("task", "filtered", "ineligible", "invalid", "failed")
 MAX_PROBLEM_CHARS = 20_000
 MAX_GRADER_CHARS = 60_000
 MAX_EVIDENCE_CHARS = 1_200
@@ -98,6 +98,36 @@ def _session(record: SessionRecord | None) -> dict[str, Any]:
     }
 
 
+def _review(review: Any) -> dict[str, Any] | None:
+    if not isinstance(review, dict):
+        return None
+    return {
+        "verdict": review.get("verdict"),
+        "kind": review.get("kind"),
+        "difficulty": review.get("difficulty"),
+        "scores": review.get("scores") or {},
+        "total": review.get("total"),
+        "issues": [redact(issue, 400) for issue in review.get("issues") or []],
+        "reason": redact(review.get("reason"), 1000, multiline=True),
+        "model": review.get("model"),
+        "harness": review.get("harness"),
+    }
+
+
+def _baseline(baseline: Any) -> dict[str, Any] | None:
+    if not isinstance(baseline, dict):
+        return None
+    return {
+        "status": baseline.get("status"),
+        "passed": baseline.get("passed"),
+        "score": baseline.get("score"),
+        "exit_code": baseline.get("exit_code"),
+        "reason": redact(baseline.get("reason"), 400),
+        "stdout_tail": redact(baseline.get("stdout_tail"), 1500, multiline=True, preserve_code=True),
+        "stderr_tail": redact(baseline.get("stderr_tail"), 1500, multiline=True, preserve_code=True),
+    }
+
+
 def _task_detail(layout: Layout, run: Run, row: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
     task_dir = run.task_dir(row["task_id"])
     grader = _read_text(task_dir / "grader.py", MAX_GRADER_CHARS)
@@ -117,6 +147,8 @@ def _task_detail(layout: Layout, run: Run, row: dict[str, Any], task: dict[str, 
         "generator": generator,
         "evidence": _evidence(layout, row["trace_key"], evidence_ids),
         "dropped_evidence": source.get("dropped_evidence_event_ids") or [],
+        "review": _review(task.get("review")),
+        "baseline": _baseline(task.get("baseline")),
         "files": {
             "dir": str(task_dir),
             "agent_dir": str(run.path / str(generator.get("agent_dir") or "")),
@@ -146,7 +178,10 @@ def _run(layout: Layout, run: Run, records: dict[str, SessionRecord], view: Task
             "start_commit_source": (
                 decision.get("start_commit_source") or (task or {}).get("start_commit_source")
             ),
-            "title": redact(task.get("title"), 300) if task else None,
+            "title": redact(task.get("title") if task else decision.get("title"), 300),
+            "filter_stage": decision.get("filter_stage"),
+            "kind": ((task or {}).get("review") or {}).get("kind"),
+            "review_total": ((task or {}).get("review") or {}).get("total"),
             "uses_model_judge": bool(task.get("uses_model_judge")) if task else None,
             "evidence_count": len((task or {}).get("source", {}).get("evidence_event_ids") or []),
             **_session(records.get(trace_key)),
@@ -165,6 +200,9 @@ def _run(layout: Layout, run: Run, records: dict[str, SessionRecord], view: Task
         "path": str(run.path),
         "created_at": run.created_at,
         "generator": manifest.get("generator") or {},
+        "reviewer": manifest.get("reviewer"),
+        "sampling": manifest.get("sampling"),
+        "kind_counts": manifest.get("kind_counts"),
         "stages": (manifest.get("pipeline") or {}).get("stages") or [],
         "trace_count": len(rows),
         "task_count": len(details),

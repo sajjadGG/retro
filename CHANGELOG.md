@@ -10,6 +10,13 @@
   Retro validates evidence ids, grader syntax, and the start commit, and
   publishes the tasks with per-trace decisions. The default generator is
   GitHub Copilot CLI with `mai-code-2-flash`.
+- `diverse-judged` taskgen method: project- and time-stratified trace sampling with
+  backfill, the one-shot generator aimed at each session's most distinctive outcome,
+  a baseline run of every grader on the start commit, a reviewer agent that scores and
+  keeps or drops each task, and near-duplicate filtering within a project. Dropped
+  tasks stay inspectable under `filtered/`. `retro taskgen generate` takes method
+  options as `-o KEY=VALUE`; the Tasks view shows filtered decisions, reviewer
+  scores and the baseline result.
 - Runs and evals (`retro.taskgen.library`): every taskgen run is a set of tasks
   addressable as `<run_id>/<task_id>`; an eval is a named list of those references
   stored at `evals/<eval_id>.json`. New commands `retro taskgen generate`,

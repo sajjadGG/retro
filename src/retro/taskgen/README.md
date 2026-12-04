@@ -22,6 +22,7 @@ everything after that.
 | `library.py` | Runs and evals: `list_runs`/`load_run` read `benchmarks/<run_id>`; `TaskRef` addresses a task as `<run_id>/<task_id>`; `create_eval`, `add_tasks`, `remove_tasks`, `update_eval`, `delete_eval` and `export_eval` manage curated evals under `evals/`. |
 | `common/` | Helpers shared by all methods. `contracts` holds `SchemaError` and validators. `git_state` captures repository state at session start/end and recovers the commit a trace started from. |
 | `methods/oneshot_eval/` | Eval method `one-shot`: one Ghostlab agent call per trace either declines (`NO`) or writes `problem.md`, a runnable `grader.py`, and a start commit. Retro validates the output and publishes `tasks/`, `tasks.jsonl`, `decisions.jsonl`, and the agent runs. |
+| `methods/diverse_judged/` | Eval method `diverse-judged`: samples up to `per_project` traces from each of the `projects` largest projects (spread over time, repeated prompts dropped, backfilled to `total`), reuses the one-shot generator with a distinctiveness addendum, runs each grader on a detached worktree of the start commit, and has a reviewer agent score and keep or drop each task. Near-duplicates within a project are dropped; dropped tasks go to `filtered/` and `filtered.jsonl`. |
 
 ## Writing a method
 
@@ -75,6 +76,22 @@ last branch commit before the session started, in that order. Graders follow one
 `python grader.py --repo <worktree> [--answer <file>]` prints
 `{"score", "passed", "checks"}` as its last stdout line and exits 0 when grading completed.
 
+## Diverse-judged
+
+```bash
+retro taskgen generate mix-v1 --method diverse-judged --min-tool-calls 3 \
+  -o projects=5 -o per_project=20 -o total=100 --concurrency 4
+```
+
+Stages: `prepare` → `generate` → `baseline` → `review`, one Ghostlab pipeline, so a
+re-run resumes. A grader that already passes on the untouched start commit is
+filtered before review. The reviewer (same harness and model as the generator unless
+`reviewer_model=` is set) scores `grounded`, `clear`, `self_contained`, `grader_valid`
+and `non_trivial` from 1 to 5, assigns a `kind`, and keeps a task only when every score
+is at least 3. Kept tasks whose title and summary overlap a better-scored task from the
+same project (token Jaccard ≥ 0.5) are filtered last. Baselines execute generated
+grader code locally against a temporary worktree.
+
 ## Rules
 
 - Consume traces only through `TraceDataset`. It applies catalog exclusions;
@@ -92,7 +109,7 @@ last branch commit before the session started, in that order. Graders follow one
 ```
 retro taskgen methods                     # list registered T
 retro taskgen traces [filters] [--json]   # inspect D_t
-retro taskgen generate <run-id> [filters] # run a method over D_t
+retro taskgen generate <run-id> [filters] [-o KEY=VALUE]  # run a method over D_t
 retro taskgen runs [<run-id>]             # list runs, or one run's tasks
 retro eval create|add|remove|list|show|export|delete   # curate evals from run tasks
 ```

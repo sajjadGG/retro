@@ -10,10 +10,11 @@
   var STATUS = {
     task: {label: "task", tone: "success", color: "var(--good)", text: "Accepted: problem, grader and start commit published"},
     ineligible: {label: "declined", tone: "abandoned", color: "var(--neutral)", text: "The generator judged the trace not gradable"},
+    filtered: {label: "filtered", tone: "partial", color: "var(--accent-2, #8a6d3b)", text: "Generated, then dropped by the baseline check, the reviewer or the near-duplicate filter"},
     invalid: {label: "invalid", tone: "partial", color: "var(--warn)", text: "Accepted, but the files broke the task contract after retries"},
     failed: {label: "failed", tone: "failed", color: "var(--bad)", text: "The generator run itself failed"}
   };
-  var ORDER = ["task", "ineligible", "invalid", "failed"];
+  var ORDER = ["task", "filtered", "ineligible", "invalid", "failed"];
   var selection = {run: null, refs: {}};
 
   function list(value) { return Array.isArray(value) ? value : []; }
@@ -277,6 +278,17 @@
     }).join(" → ");
     host.appendChild(el("h2", {class: "taskgen-heading", text: "Run " + run.id}));
     host.appendChild(el("p", {class: "muted", text: "generated " + when(run.created_at) + (stageText ? " · pipeline " + stageText : "") + " · " + run.path}));
+    var facts = [];
+    if (run.reviewer) { facts.push("reviewed by " + (run.reviewer.model || "default model") + " · " + (run.reviewer.harness || "?")); }
+    if (run.sampling && list(run.sampling.projects).length) {
+      facts.push("sampled " + list(run.sampling.projects).map(function (p) {
+        return p.project.replace(/^github\.com\//, "") + " " + p.selected + "/" + p.available;
+      }).join(", "));
+    }
+    if (run.kind_counts) {
+      facts.push("kinds " + Object.keys(run.kind_counts).map(function (k) { return k + " " + run.kind_counts[k]; }).join(", "));
+    }
+    if (facts.length) { host.appendChild(el("p", {class: "muted", text: facts.join(" · ")})); }
 
     var decisions = list(run.decisions);
     var projects = Object.keys(decisions.reduce(function (acc, row) { if (row.project) { acc[row.project] = 1; } return acc; }, {})).sort();
@@ -337,6 +349,8 @@
         var inEvals = memberships[row.ref] || [];
         return el("div", {class: "panel taskgen-card" + (selection.refs[row.ref] ? " picked" : "")}, [
           el("div", {class: "taskgen-card-top"}, [box, statusPill(row.status), graderPill(row.uses_model_judge),
+            row.kind ? el("span", {class: "pill unknown", text: row.kind}) : null,
+            row.review_total ? el("span", {class: "pill success", title: "Reviewer score out of 25", text: row.review_total + "/25"}) : null,
             el("span", {class: "muted mono", text: row.project || ""})]),
           el("a", {class: "taskgen-card-title", href: taskHref(run.id, row.task_id), text: row.title || row.task_id}),
           el("p", {class: "taskgen-excerpt", text: excerpt + (excerpt.length >= 300 ? "…" : "")}),
@@ -357,7 +371,10 @@
       filtered.map(function (row) {
         var main = row.status === "task"
           ? el("a", {href: taskHref(run.id, row.task_id), text: row.title || row.task_id})
-          : el("span", null, [el("span", {text: row.reason || "—"}), row.prompt ? el("div", {class: "muted taskgen-prompt", text: "Prompt: " + row.prompt}) : null]);
+          : el("span", null, [
+            row.title ? el("strong", {text: row.title}) : null,
+            el("div", {text: (row.filter_stage ? row.filter_stage + ": " : "") + (row.reason || "—")}),
+            row.prompt ? el("div", {class: "muted taskgen-prompt", text: "Prompt: " + row.prompt}) : null]);
         var parts = String(row.trace_key || "").split("/");
         return [statusPill(row.status), main,
           el("div", null, [sessionLink(row.trace_key, "", parts[0] + " · " + (parts[1] || "").slice(0, 8)),
@@ -366,6 +383,34 @@
           el("span", null, [el("span", {class: "mono", text: short(row.start_commit)}), el("div", {class: "muted", text: row.start_commit_source || ""})]),
           row.status === "task" ? fmt.int(row.grader_lines || 0) + " lines" + (row.uses_model_judge ? " · judge" : "") : "—"];
       })));
+  }
+
+  function reviewPanel(review, baseline) {
+    var children = [];
+    if (review) {
+      var scores = review.scores || {};
+      children.push(el("p", null, [statusPill(review.verdict === "keep" ? "task" : "filtered"), " ",
+        el("strong", {text: (review.kind || "?") + " · " + (review.difficulty || "?") + " · " + (review.total || 0) + "/25"}),
+        el("span", {class: "muted", text: " reviewed by " + (review.model || "?")})]));
+      children.push(el("div", {class: "taskgen-scores"}, Object.keys(scores).map(function (name) {
+        return el("div", {class: "taskgen-score", title: name + ": " + scores[name] + "/5"}, [
+          el("span", {class: "muted", text: name.replace(/_/g, " ")}),
+          el("span", {class: "bar"}, [el("span", {style: "width:" + scores[name] * 20 + "%;background:" + (scores[name] >= 3 ? "var(--good)" : "var(--bad)")})]),
+          el("strong", {text: String(scores[name])})]);
+      })));
+      if (review.reason) { children.push(el("p", {text: review.reason})); }
+      if (list(review.issues).length) { children.push(el("ul", null, review.issues.map(function (issue) { return el("li", {text: issue}); }))); }
+    }
+    if (baseline) {
+      var verdict = baseline.status === "graded"
+        ? (baseline.passed ? "passed (task already solved at start)" : "failed as expected, score " + baseline.score)
+        : baseline.status + (baseline.reason ? ": " + baseline.reason : (baseline.exit_code !== undefined && baseline.exit_code !== null ? " (exit " + baseline.exit_code + ")" : ""));
+      children.push(el("h3", {text: "grader on the start commit"}));
+      children.push(el("p", {text: verdict}));
+      var output = [baseline.stdout_tail, baseline.stderr_tail].filter(Boolean).join("\n");
+      if (output) { children.push(el("details", null, [el("summary", {text: "grader output"}), el("pre", {class: "taskgen-excerpt-pre", text: output})])); }
+    }
+    return C.panel("Review", children);
   }
 
   /* ---------- #/task/<run>/<task> ----------------------------------------- */
@@ -417,6 +462,7 @@
     ]);
     host.appendChild(evalPanel);
 
+    if (task.review || task.baseline) { host.appendChild(reviewPanel(task.review, task.baseline)); }
     var generator = task.generator || {};
     var repo = task.repository || {};
     var worktree = "/tmp/" + task.task_id;

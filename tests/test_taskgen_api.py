@@ -167,7 +167,7 @@ def test_registered_method_receives_dataset_and_default_out_dir(layout: Layout, 
 
 def test_builtin_methods_are_registered():
     names = {method.name for method in list_methods()}
-    assert names == {"one-shot"}
+    assert names == {"one-shot", "diverse-judged"}
     with pytest.raises(KeyError, match="unknown taskgen method"):
         get_method("missing")
 

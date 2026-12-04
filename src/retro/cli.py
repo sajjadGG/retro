@@ -1152,6 +1152,9 @@ def taskgen_generate_cmd(
     model: Optional[str] = typer.Option(None, help="Generator model (method default if omitted)."),
     concurrency: int = typer.Option(1, min=1, help="Traces generated in parallel."),
     repo_root: Optional[Path] = typer.Option(None, help="Local checkout to inspect read-only."),
+    option: Optional[list[str]] = typer.Option(
+        None, "--option", "-o", help="Method option KEY=VALUE (VALUE parsed as JSON when it can be)."
+    ),
     root: Optional[Path] = typer.Option(None, help="rollout-memory root"),
 ) -> None:
     """Generate a run of tasks from selected traces (re-running the same id resumes)."""
@@ -1174,6 +1177,15 @@ def taskgen_generate_cmd(
         console.print("[red]no traces match these filters[/red]")
         raise typer.Exit(1)
     options: dict[str, Any] = {"concurrency": concurrency}
+    for entry in option or []:
+        name, sep, raw = entry.partition("=")
+        if not sep or not name.strip():
+            console.print(f"[red]--option must be KEY=VALUE, got {entry!r}[/red]")
+            raise typer.Exit(2)
+        try:
+            options[name.strip()] = json.loads(raw)
+        except json.JSONDecodeError:
+            options[name.strip()] = raw
     if harness:
         options["harness"] = harness
     if model:

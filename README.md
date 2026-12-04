@@ -739,6 +739,10 @@ Two objects, kept separate:
 # Default method one-shot, default generator GitHub Copilot CLI with mai-code-2-flash
 retro taskgen generate dashboard-dec --project github.com/example/retro --sample 10
 
+# Spread across projects, check graders on the start commit, and filter with a reviewer
+retro taskgen generate mix-v1 --method diverse-judged --min-tool-calls 3 \
+  -o projects=5 -o per_project=20 -o total=100 --concurrency 4
+
 # Pick traces explicitly, or change the generator
 retro taskgen generate pilot --key codex/<session-id> --harness claude --model <model>
 

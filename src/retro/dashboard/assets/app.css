@@ -434,6 +434,9 @@ button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 4
 .taskgen-evidence-head { font-size: 13px; }
 .taskgen-excerpt-pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto;
   background: var(--panel-2); border-radius: 8px; padding: 8px; font: 12px/1.45 ui-monospace, Menlo, monospace; }
+.taskgen-scores { display: grid; gap: 6px; max-width: 520px; margin: 8px 0; }
+.taskgen-score { display: grid; grid-template-columns: 120px 1fr 20px; gap: 8px; align-items: center; font-size: 13px; }
+.taskgen-score .bar { height: 8px; }
 .eval-create { margin-bottom: 14px; }
 .eval-create-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
 .eval-create-row input { flex: 1; min-width: 200px; }

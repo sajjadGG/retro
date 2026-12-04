@@ -26,7 +26,7 @@ def test_runs_and_evals_are_projected_into_index_and_detail_shards(tmp_path: Pat
     view = read_taskgen(layout)
     [run] = view.runs
     assert run["id"] == "oneshot-demo" and run["method"] == "one-shot"
-    assert run["decision_counts"] == {"task": 1, "ineligible": 1, "invalid": 0, "failed": 0}
+    assert run["decision_counts"] == {"task": 1, "filtered": 0, "ineligible": 1, "invalid": 0, "failed": 0}
     assert [d["status"] for d in run["decisions"]] == ["task", "ineligible"]
     assert run["decisions"][0]["ref"] == "oneshot-demo/oneshot-abc"
 

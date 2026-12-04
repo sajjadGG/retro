@@ -51,6 +51,7 @@ from ...common.git_state import (
     run_git,
 )
 from ...common.git_state import repo_root as find_repo_root
+from ...common.runs import jsonl, relative, replace_dir
 from ...dataset import Trace, TraceDataset
 from .prompt import (
     GRADER_FILE,
@@ -392,13 +393,6 @@ def build_pipeline(*, concurrency: int = 1, retries: int = 1) -> Any:
     )
 
 
-def _relative(path: str | Path, root: Path) -> str:
-    try:
-        return Path(path).resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return str(path)
-
-
 def _task_record(trace: Trace, outcome: Mapping[str, Any], agent: Agent, out_dir: Path) -> dict[str, Any]:
     task_id = outcome["id"]
     spec = outcome["spec"]
@@ -430,7 +424,7 @@ def _task_record(trace: Trace, outcome: Mapping[str, Any], agent: Agent, out_dir
             "harness": agent.harness,
             "model": agent.model or None,
             "answer": outcome["answer"],
-            "agent_dir": _relative(outcome["agent_dir"], out_dir),
+            "agent_dir": relative(outcome["agent_dir"], out_dir),
         },
     }
 
@@ -441,24 +435,6 @@ def _failure_decision(failure: Mapping[str, Any]) -> tuple[str, str]:
     if marker in error:
         return "invalid", error.split(marker, 1)[1]
     return "failed", f"{failure.get('stage')}: {error}"
-
-
-def _replace_dir(staged: Path, target: Path) -> None:
-    backup = target.with_name(f".{target.name}.old-{uuid.uuid4().hex[:8]}")
-    if target.exists():
-        target.rename(backup)
-    try:
-        staged.rename(target)
-    except BaseException:
-        if backup.exists():
-            backup.rename(target)
-        raise
-    shutil.rmtree(backup, ignore_errors=True)
-
-
-def _jsonl(rows: Sequence[Mapping[str, Any]]) -> str:
-    return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
-
 
 
 @register_taskgen(
@@ -527,7 +503,7 @@ def generate_one_shot(
                 reason=outcome["answer"],
                 start_commit=start["sha"],
                 start_commit_source=start["source"],
-                agent_dir=_relative(outcome["agent_dir"], out_dir),
+                agent_dir=relative(outcome["agent_dir"], out_dir),
             )
             decisions.append(decision)
             if outcome["status"] != "task":
@@ -539,7 +515,7 @@ def generate_one_shot(
                 shutil.copyfile(Path(outcome["files_dir"]) / name, task_dir / name)
             atomic_write_text(task_dir / TASK_FILE, json.dumps(record, indent=2) + "\n")
             tasks.append(record)
-        _replace_dir(staged_tasks, out_dir / "tasks")
+        replace_dir(staged_tasks, out_dir / "tasks")
     except BaseException:
         shutil.rmtree(staged_tasks, ignore_errors=True)
         raise
@@ -567,7 +543,7 @@ def generate_one_shot(
             "exit_code": "0 when grading completed; non-zero when the grader failed",
         },
     }
-    atomic_write_text(out_dir / "tasks.jsonl", _jsonl(tasks))
-    atomic_write_text(out_dir / "decisions.jsonl", _jsonl(decisions))
+    atomic_write_text(out_dir / "tasks.jsonl", jsonl(tasks))
+    atomic_write_text(out_dir / "decisions.jsonl", jsonl(decisions))
     atomic_write_text(out_dir / "manifest.json", json.dumps(manifest, indent=2) + "\n")
     return TaskGenResult(METHOD_NAME, out_dir, len(tasks), tuple(dataset.keys()), manifest=manifest)
